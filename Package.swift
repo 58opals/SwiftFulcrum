@@ -5,11 +5,11 @@ import PackageDescription
 let package = Package(
     name: "SwiftFulcrum",
     platforms: [
-        .macOS(.v27),
-        .iOS(.v27),
-        .watchOS(.v27),
-        .tvOS(.v27),
-        .visionOS(.v27)
+        .macOS("27.2"),
+        .iOS("27.2"),
+        .watchOS("27.2"),
+        .tvOS("27.2"),
+        .visionOS("27.2")
     ],
     products: [
         .library(

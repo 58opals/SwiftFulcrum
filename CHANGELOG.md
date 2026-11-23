@@ -6,6 +6,10 @@ This changelog starts with the currently curated public release history. Earlier
 
 ## [Unreleased]
 
+### Changed
+
+- Raised the minimum supported versions of macOS, iOS, watchOS, tvOS, and visionOS to 27.2.
+
 ## [v0.8.0] - 2026-07-28
 
 ### Added
