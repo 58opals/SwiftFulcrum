@@ -27,13 +27,13 @@ For deeper package context, audience, and integration expectations, see [docs/co
 
 - Swift tools version: `6.4`
 - Platforms:
-  - `iOS 27.2`
-  - `macOS 27.2`
-  - `watchOS 27.2`
-  - `tvOS 27.2`
-  - `visionOS 27.2`
+  - `iOS 27.3`
+  - `macOS 27.3`
+  - `watchOS 27.3`
+  - `tvOS 27.3`
+  - `visionOS 27.3`
 
-Use the Xcode 27 family with a compiler supporting Swift tools 6.4 and Swift 6 language mode. The supported platform versions above are 27.2 deployment minimums; a newer selected 27.x SDK does not raise them. Before validation, record the active developer-directory selection and overrides, Xcode build, effective Swift compiler and each selected SDK version/path. After any of these inputs changes, use a new external scratch or derived-data lane and rerun the affected builds and tests against the existing dependency lock. Preserve earlier receipts and normal signing/security settings; an IDE update does not silently change package pins or enable live-network test opt-ins. SwiftFulcrum itself does not require Metal; consumers that add it must record that component separately.
+Use the Xcode 27 family with a compiler supporting Swift tools 6.4 and Swift 6 language mode. The supported platform versions above are 27.3 deployment minimums; a newer selected 27.x SDK does not raise them. Before validation, record the active developer-directory selection and overrides, Xcode build, effective Swift compiler and each selected SDK version/path. After any of these inputs changes, use a new external scratch or derived-data lane and rerun the affected builds and tests against the existing dependency lock. Preserve earlier receipts and normal signing/security settings; an IDE update does not silently change package pins or enable live-network test opt-ins. SwiftFulcrum itself does not require Metal; consumers that add it must record that component separately.
 
 ## Installation (Swift Package Manager)
 

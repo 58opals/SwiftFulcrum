@@ -5,11 +5,11 @@ import PackageDescription
 let package = Package(
     name: "SwiftFulcrum",
     platforms: [
-        .macOS("27.2"),
-        .iOS("27.2"),
-        .watchOS("27.2"),
-        .tvOS("27.2"),
-        .visionOS("27.2")
+        .macOS("27.3"),
+        .iOS("27.3"),
+        .watchOS("27.3"),
+        .tvOS("27.3"),
+        .visionOS("27.3")
     ],
     products: [
         .library(
@@ -17,7 +17,7 @@ let package = Package(
             targets: ["SwiftFulcrum"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/58opals/OpalDiagnostics.git", revision: "393325d11591bf87c65288f7755337491b4b41b1")
+        .package(url: "https://github.com/58opals/OpalDiagnostics.git", revision: "4b7fd12e2e1b7c7f4a558b87158015acb341103e")
     ],
     targets: [
         .target(
