@@ -28,7 +28,7 @@ extension FulcrumClientLifecycleValidator {
 
         await transport.configureDisconnectPaused(false)
         await stopTask.value
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         try await startTask.value
 
         #expect(await fulcrum.isRunning)

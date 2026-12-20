@@ -26,7 +26,7 @@ extension FulcrumClientLifecycleValidator {
         }
         #expect(didBeginManualReconnect)
 
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         try await reconnectTask.value
 
         #expect(await fulcrum.isRunning)

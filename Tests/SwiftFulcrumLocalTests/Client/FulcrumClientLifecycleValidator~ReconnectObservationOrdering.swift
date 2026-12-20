@@ -31,7 +31,7 @@ extension FulcrumClientLifecycleValidator {
         )
 
         await transport.resumePendingConnectionStateReads()
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         try await recoveryTask.value
 
         #expect(await networkClient.reconnectRecoveryState.needsRecovery == false)

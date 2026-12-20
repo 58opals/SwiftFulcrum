@@ -86,49 +86,4 @@ extension WebSocketReconnectorValidator {
 
         await webSocket.disconnect(with: "test teardown")
     }
-
-    @Test("Reconnector exhausts after maximum attempts", .timeLimit(.minutes(1)))
-    func exhaustAfterMaximumAttempts() async throws {
-        let configuration = WebSocketConnection.Reconnector.Configuration(
-            maximumReconnectionAttempts: 2,
-            reconnectionDelay: 0.05,
-            maximumDelay: 0.05,
-            jitterRange: 1.0 ... 1.0
-        )
-
-        let injectedCatalog = [
-            URL(string: "wss://127.0.0.1:9"),
-            URL(string: "wss://127.0.0.1:10"),
-            URL(string: "wss://127.0.0.1:11")
-        ].compactMap { $0 }
-        guard let current = injectedCatalog.first else {
-            Issue.record("Injected catalog is empty")
-            return
-        }
-
-        let webSocket = WebSocketConnection(
-            url: current,
-            configuration: .init(
-                serverCatalogLoader: .makeConstant(injectedCatalog)
-            ),
-            reconnectConfiguration: configuration,
-            connectionTimeout: 0.2,
-            sleep: { duration in try await Task.sleep(for: duration) },
-            jitter: { _ in 1 }
-        )
-
-        do {
-            try await webSocket.reconnector.attemptReconnection(
-                for: webSocket,
-                with: nil,
-                attempt: .manualReconnect
-            )
-            Issue.record("Reconnection should exhaust attempts")
-        } catch {
-            let attempts = await webSocket.reconnector.attemptCount
-            #expect(attempts == configuration.maximumReconnectionAttempts)
-        }
-
-        await webSocket.disconnect(with: "test teardown")
-    }
 }

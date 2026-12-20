@@ -4,21 +4,6 @@ import Foundation
 @testable import SwiftFulcrum
 
 extension FulcrumClientLifecycleValidator {
-    func makeStartedFulcrum() async throws -> (SwiftFulcrum.Client, TransportTestActor) {
-        let transport = TransportTestActor()
-        let client = FulcrumNetworkClient(transport: transport, protocolNegotiation: .init())
-        let fulcrum = await SwiftFulcrum.Client(client: client)
-        try await startAndNegotiate(fulcrum, transport: transport)
-        return (fulcrum, transport)
-    }
-
-    func startAndNegotiate(_ fulcrum: SwiftFulcrum.Client, transport: TransportTestActor) async throws {
-        let startTask = Task { try await fulcrum.start() }
-
-        try await completeProtocolNegotiation(on: transport)
-        _ = try await startTask.value
-    }
-
     func decodeRequestObject(_ message: URLSessionWebSocketTask.Message) async throws -> [String: Any] {
         try TransportTestActor.decodeJSONObject(from: message)
     }

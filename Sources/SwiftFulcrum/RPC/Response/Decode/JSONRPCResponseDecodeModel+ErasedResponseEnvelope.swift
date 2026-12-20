@@ -8,8 +8,7 @@ extension JSONRPCResponseDecodeModel {
         let error: SwiftFulcrum.RPC.Response.Error.Result?
         let hasResult: Bool
         let hasError: Bool
-        let hasMethod: Bool
-        let hasParams: Bool
+        let hasSubscriptionMembers: Bool
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKey.self)
@@ -24,8 +23,7 @@ extension JSONRPCResponseDecodeModel {
             self.error = try container.decodeIfPresent(SwiftFulcrum.RPC.Response.Error.Result.self, forKey: errorKey)
             self.hasResult = container.contains(resultKey)
             self.hasError = container.contains(errorKey)
-            self.hasMethod = container.contains(methodKey)
-            self.hasParams = container.contains(paramsKey)
+            self.hasSubscriptionMembers = container.contains(methodKey) || container.contains(paramsKey)
         }
     }
 }

@@ -37,45 +37,6 @@ extension ClientCancellationValidator {
         return false
     }
 
-    func makeStartedFulcrum() async throws -> (SwiftFulcrum.Client, TransportTestActor) {
-        let transport = TransportTestActor()
-        let client = FulcrumNetworkClient(transport: transport, protocolNegotiation: .init())
-        let fulcrum = await SwiftFulcrum.Client(client: client)
-        try await startAndNegotiate(fulcrum, transport: transport)
-        return (fulcrum, transport)
-    }
-
-    func startAndNegotiate(_ fulcrum: SwiftFulcrum.Client, transport: TransportTestActor) async throws {
-        let startTask = Task { try await fulcrum.start() }
-
-        try await completeProtocolNegotiation(on: transport)
-        _ = try await startTask.value
-    }
-
-    func completeProtocolNegotiation(on transport: TransportTestActor) async throws {
-        let versionObject = try TransportTestActor.decodeJSONObject(from: await transport.dequeueOutgoing())
-        let versionIdentifier = try extractRequestIdentifier(from: versionObject)
-        let versionPayload = try TransportTestActor.encodeResponsePayload(
-            identifier: versionIdentifier,
-            result: ["SwiftFulcrum.Client 2.0", "1.5.3"]
-        )
-        await transport.enqueueIncoming(.data(versionPayload))
-
-        let featuresObject = try TransportTestActor.decodeJSONObject(from: await transport.dequeueOutgoing())
-        let featuresIdentifier = try extractRequestIdentifier(from: featuresObject)
-        let featuresPayload = try TransportTestActor.encodeResponsePayload(
-            identifier: featuresIdentifier,
-            result: [
-                "genesis_hash": String(repeating: "0", count: 64),
-                "hash_function": "sha256",
-                "server_version": "SwiftFulcrum.Client 2.0",
-                "protocol_max": "1.6.0",
-                "protocol_min": "1.4.0"
-            ]
-        )
-        await transport.enqueueIncoming(.data(featuresPayload))
-    }
-
     func extractRequestIdentifier(from object: [String: Any]) throws -> String {
         guard let identifier = object["id"] as? String else {
             throw SupportError.missingRequestIdentifier

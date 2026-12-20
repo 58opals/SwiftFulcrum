@@ -55,14 +55,17 @@ extension SwiftFulcrum.Client {
         options: SwiftFulcrum.Client.Call.Options = .init()
     ) async throws -> Subscription<Initial, Update> {
         let observedStopGeneration = stopGeneration
+        let method = endpoint.method
         try await throwIfCancelled(options.cancellation?.token)
         let deadline = try makeDeadline(for: options.timeout)
         return try await makeSubscription(
-            method: endpoint.method,
+            method: method,
             options: options,
             deadline: deadline,
             observedStopGeneration: observedStopGeneration
-        )
+        ) { client, options in
+            try await client.subscribe(method: method, options: options)
+        }
     }
 
     func request<RegularResponseResult: Decodable & Sendable>(

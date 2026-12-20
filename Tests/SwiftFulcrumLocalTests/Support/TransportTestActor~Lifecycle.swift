@@ -49,3 +49,18 @@ extension TransportTestActor {
         }
     }
 }
+
+func makeStartedFulcrum() async throws -> (SwiftFulcrum.Client, TransportTestActor) {
+    let transport = TransportTestActor()
+    let client = FulcrumNetworkClient(transport: transport, protocolNegotiation: .init())
+    let fulcrum = await SwiftFulcrum.Client(client: client)
+    try await startAndNegotiate(fulcrum, transport: transport)
+    return (fulcrum, transport)
+}
+
+func startAndNegotiate(_ fulcrum: SwiftFulcrum.Client, transport: TransportTestActor) async throws {
+    let startTask = Task { try await fulcrum.start() }
+
+    try await transport.completeProtocolNegotiation()
+    try await startTask.value
+}

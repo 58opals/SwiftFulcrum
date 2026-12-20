@@ -12,9 +12,8 @@ extension SwiftFulcrum.Client.Error {
 extension SwiftFulcrum.Client.Error.Coding: Swift.Error, Equatable, Sendable {
     public static func == (lhs: SwiftFulcrum.Client.Error.Coding, rhs: SwiftFulcrum.Client.Error.Coding) -> Bool {
         switch (lhs, rhs) {
-        case (.encode(let leftError), .encode(let rightError)):
-            return SwiftFulcrum.Client.Error.wrappedErrorsAreEqual(leftError, rightError)
-        case (.decode(let leftError), .decode(let rightError)):
+        case (.encode(let leftError), .encode(let rightError)),
+             (.decode(let leftError), .decode(let rightError)):
             return SwiftFulcrum.Client.Error.wrappedErrorsAreEqual(leftError, rightError)
         default:
             return false

@@ -39,7 +39,7 @@ extension FulcrumClientLifecycleValidator {
         #expect(secondReconnectTask.isCancelled == false)
 
         await transport.configureOutgoingSendPaused(false)
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         try await secondReconnectTask.value
 
         #expect(await transport.makeReconnectAttempts() == 1)
@@ -70,7 +70,7 @@ extension FulcrumClientLifecycleValidator {
             }
         }
 
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         let restoreRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
         #expect(
             restoreRequest["method"] as? String
@@ -139,7 +139,7 @@ extension FulcrumClientLifecycleValidator {
             }
         }
 
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         let completedBeforeCancellation = await waitUntil(timeout: .milliseconds(150)) {
             await reconnectCompletion.isCompleted
         }

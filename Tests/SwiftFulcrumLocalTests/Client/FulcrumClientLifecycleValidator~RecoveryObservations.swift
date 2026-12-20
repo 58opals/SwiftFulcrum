@@ -22,7 +22,7 @@ extension FulcrumClientLifecycleValidator {
         #expect(subscription.initial.value.status == scenario.initial)
         #expect(subscription.initial.generation == before.generation)
         let reconnect = Task { try await fulcrum.reconnect() }
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         let restore = try await decodeRequestObject(await transport.dequeueOutgoing())
         await transport.enqueueIncoming(.data(try TransportTestActor.encodeResponsePayload(
             identifier: extractRequestIdentifier(from: restore), result: scenario.restored.map { $0 as Any } ?? NSNull())))
@@ -96,7 +96,7 @@ extension FulcrumClientLifecycleValidator {
         }
         #expect(initialDelivered)
         let reconnect = Task { try await fulcrum.reconnect() }
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         let restore = try await decodeRequestObject(await transport.dequeueOutgoing())
         await transport.enqueueIncoming(.data(try TransportTestActor.encodeResponsePayload(
             identifier: extractRequestIdentifier(from: restore), result: "restored")))

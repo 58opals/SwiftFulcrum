@@ -19,6 +19,17 @@ extension FulcrumMethodRequestEncodingValidator {
             expectedPath: "server.version",
             expectedParameters: ["SwiftFulcrum/Test", ["1.4", "1.6.0"]]
         )
+
+        let singleVersion = try #require(SwiftFulcrum.ProtocolVersion(string: "1.5"))
+        try assertEndpoint(
+            SwiftFulcrum.API.server.version(
+                clientName: "SwiftFulcrum/Test",
+                protocolNegotiation: .init(minimumVersion: singleVersion, maximumVersion: singleVersion)
+            ),
+            expectedPath: "server.version",
+            expectedParameters: ["SwiftFulcrum/Test", "1.5"]
+        )
+
         try assertEndpoint(SwiftFulcrum.API.server.features, expectedPath: "server.features", expectedParameters: [])
         try assertEndpoint(SwiftFulcrum.API.mempool.info, expectedPath: "mempool.get_info", expectedParameters: [])
         try assertEndpoint(SwiftFulcrum.API.mempool.feeHistogram, expectedPath: "mempool.get_fee_histogram", expectedParameters: [])

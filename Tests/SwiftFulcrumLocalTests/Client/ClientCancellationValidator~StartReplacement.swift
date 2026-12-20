@@ -170,7 +170,7 @@ extension ClientCancellationValidator {
             await fulcrum.stop()
             return
         }
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         try await replacementStartTask.value
 
         #expect(await fulcrum.isRunning)

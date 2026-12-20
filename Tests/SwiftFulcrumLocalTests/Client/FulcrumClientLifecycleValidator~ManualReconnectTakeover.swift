@@ -31,7 +31,7 @@ extension FulcrumClientLifecycleValidator {
             )
         )
 
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         let automaticRestoreRequest = try await decodeRequestObject(
             await transport.dequeueOutgoing()
         )
@@ -50,7 +50,7 @@ extension FulcrumClientLifecycleValidator {
         }
         #expect(await fulcrum.makeActiveSubscriptionCount() == 1)
 
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         let manualRestoreRequest = try await decodeRequestObject(
             await transport.dequeueOutgoing()
         )

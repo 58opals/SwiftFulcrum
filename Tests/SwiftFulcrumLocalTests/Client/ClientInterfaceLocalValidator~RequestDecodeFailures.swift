@@ -27,7 +27,7 @@ extension ClientInterfaceLocalValidator {
             }
         }
 
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
 
         _ = try await decodeRequestObject(await transport.dequeueOutgoing())
         let errorPayload = try JSONSerialization.data(
@@ -77,7 +77,7 @@ extension ClientInterfaceLocalValidator {
             }
         }
 
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
 
         let unaryRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
         let unaryIdentifier = try extractRequestIdentifier(from: unaryRequest)

@@ -51,7 +51,7 @@ extension FulcrumClientLifecycleValidator {
         #expect(subscription.initial.status == scenario.initial)
 
         let reconnectTask = Task { try await fulcrum.reconnect() }
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         let restoreRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
         #expect(restoreRequest["method"] as? String == endpoint.method.path)
         let restoreIdentifier = try extractRequestIdentifier(from: restoreRequest)
@@ -94,7 +94,7 @@ extension FulcrumClientLifecycleValidator {
         let subscription = try await subscribeTask.value
 
         let reconnectTask = Task { try await fulcrum.reconnect() }
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         let restoreRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
         let restoreIdentifier = try extractRequestIdentifier(from: restoreRequest)
         let restorePayload = try TransportTestActor.encodeResponsePayload(

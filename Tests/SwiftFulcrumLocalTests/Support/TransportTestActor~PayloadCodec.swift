@@ -1,8 +1,31 @@
 // TransportTestActor~PayloadCodec.swift
 
 import Foundation
+import Testing
 
 extension TransportTestActor {
+    func completeProtocolNegotiation() async throws {
+        let version = try Self.decodeJSONObject(from: await dequeueOutgoing())
+        let versionID = try #require(version["id"] as? String)
+        enqueueIncoming(.data(try Self.encodeResponsePayload(
+            identifier: versionID,
+            result: ["SwiftFulcrum.Client 2.0", "1.5.3"]
+        )))
+
+        let features = try Self.decodeJSONObject(from: await dequeueOutgoing())
+        let featuresID = try #require(features["id"] as? String)
+        enqueueIncoming(.data(try Self.encodeResponsePayload(
+            identifier: featuresID,
+            result: [
+                "genesis_hash": String(repeating: "0", count: 64),
+                "hash_function": "sha256",
+                "server_version": "SwiftFulcrum.Client 2.0",
+                "protocol_max": "1.6.0",
+                "protocol_min": "1.4.0"
+            ]
+        )))
+    }
+
     static func decodeJSONObject(
         from message: URLSessionWebSocketTask.Message
     ) throws -> [String: Any] {

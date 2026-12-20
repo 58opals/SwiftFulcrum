@@ -5,18 +5,6 @@ import Foundation
 extension SwiftFulcrum.Client {
     typealias TimeoutDeadline = (limit: Duration, instant: ContinuousClock.Instant)
 
-    func makeSubscription<Initial: Decodable & Sendable, Update: Decodable & Sendable>(
-        method: SwiftFulcrum.RPC.Method,
-        options: SwiftFulcrum.Client.Call.Options,
-        deadline: TimeoutDeadline?,
-        observedStopGeneration: UInt64
-    ) async throws -> Subscription<Initial, Update> {
-        try await makeSubscription(method: method, options: options, deadline: deadline,
-            observedStopGeneration: observedStopGeneration) { client, options in
-                try await client.subscribe(method: method, options: options)
-            }
-    }
-
     func makeSubscription<Initial: Sendable, Update: Sendable>(
         method: SwiftFulcrum.RPC.Method, options: SwiftFulcrum.Client.Call.Options,
         deadline: TimeoutDeadline?, observedStopGeneration: UInt64,

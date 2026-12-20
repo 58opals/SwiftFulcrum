@@ -52,33 +52,18 @@ extension ResponseDecodingValidator {
         }
     }
 
-    @Test("Rejects erased setup responses that contain subscription fields")
-    func rejectErasedSetupResponseWithSubscriptionFields() throws {
-        let payload = try makeJSONData(
-            [
-                "jsonrpc": "2.0",
-                "id": UUID().uuidString,
-                "result": "status",
-                "method": "blockchain.headers.subscribe",
-                "params": "update"
-            ]
-        )
-
-        #expect(throws: JSONRPCResponseDecodeError.self) {
-            _ = try SwiftFulcrum.RPC.Response.JSONRPC.classifyErasedResponse(from: payload)
-        }
-    }
-
-    @Test("Rejects regular envelopes with null method members")
-    func rejectRegularEnvelopesWithNullMethodMembers() throws {
-        let payload = try makeJSONData(
-            [
-                "jsonrpc": "2.0",
-                "id": UUID().uuidString,
-                "result": "status",
-                "method": NSNull()
-            ]
-        )
+    @Test(
+        "Rejects replies that contain subscription members",
+        arguments: [
+            #""method": null"#,
+            #""params": null"#,
+            #""method": "blockchain.headers.subscribe", "params": "update""#
+        ]
+    )
+    func rejectReplyWithSubscriptionMembers(_ subscriptionMembers: String) {
+        let payload = Data("""
+            {"jsonrpc": "2.0", "id": "\(UUID().uuidString)", "result": "status", \(subscriptionMembers)}
+            """.utf8)
 
         #expect(throws: JSONRPCResponseDecodeError.self) {
             _ = try payload.decode(String.self, context: .init(methodPath: "server.banner"))

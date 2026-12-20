@@ -26,7 +26,7 @@ extension FulcrumClientLifecycleValidator {
             )
         )
 
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         let firstRestoreRequest = try await decodeRequestObject(
             await transport.dequeueOutgoing()
         )

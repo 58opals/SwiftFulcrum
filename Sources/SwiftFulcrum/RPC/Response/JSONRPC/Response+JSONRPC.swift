@@ -27,7 +27,7 @@ extension SwiftFulcrum.RPC.Response.JSONRPC {
             from: data
         )
 
-        if response.hasMethod || response.hasParams {
+        if response.hasSubscriptionMembers {
             throw JSONRPCResponseDecodeError.wrongResponseType
         }
 

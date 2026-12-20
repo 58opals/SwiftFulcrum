@@ -37,7 +37,7 @@ extension FulcrumClientLifecycleValidator {
         await #expect(throws: SwiftFulcrum.Client.Error.self) {
             try await requestTask.value
         }
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         try await recoveryTask.value
 
         await fulcrum.stop()
@@ -75,7 +75,7 @@ extension FulcrumClientLifecycleValidator {
             try await requestTask.value
         }
 
-        try await completeProtocolNegotiation(on: transport)
+        try await transport.completeProtocolNegotiation()
         let recoveryTask = try #require(
             await networkClient.reconnectRecoveryState.recoveryTask
         )

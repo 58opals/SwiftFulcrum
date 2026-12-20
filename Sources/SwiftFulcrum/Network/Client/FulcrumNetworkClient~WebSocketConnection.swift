@@ -8,12 +8,6 @@ extension FulcrumNetworkClient {
         try await transport.send(data: data, sendAuthorization: sendAuthorization)
     }
 
-    func send(string: String, sendAuthorization: SwiftFulcrum.Client.Call.SendAuthorization? = nil) async throws {
-        try await transport.send(string: string, sendAuthorization: sendAuthorization)
-    }
-}
-
-extension FulcrumNetworkClient {
     func startReceiving() async {
         defer { receiveTask = nil }
 

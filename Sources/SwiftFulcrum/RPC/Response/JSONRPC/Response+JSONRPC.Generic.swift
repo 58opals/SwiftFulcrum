@@ -11,8 +11,7 @@ extension SwiftFulcrum.RPC.Response.JSONRPC {
         let params: Payload?
         let hasResult: Bool
         let hasError: Bool
-        let hasMethod: Bool
-        let hasParams: Bool
+        let hasSubscriptionMembers: Bool
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: JSONRPCResponseDecodeModel.CodingKey.self)
@@ -30,8 +29,7 @@ extension SwiftFulcrum.RPC.Response.JSONRPC {
             self.params = try container.decodeIfPresent(Payload.self, forKey: paramsKey)
             self.hasResult = container.contains(resultKey)
             self.hasError = container.contains(errorKey)
-            self.hasMethod = container.contains(methodKey)
-            self.hasParams = container.contains(paramsKey)
+            self.hasSubscriptionMembers = container.contains(methodKey) || container.contains(paramsKey)
         }
     }
 }
@@ -40,7 +38,7 @@ extension SwiftFulcrum.RPC.Response.JSONRPC.Generic: Sendable where Payload: Sen
 
 extension SwiftFulcrum.RPC.Response.JSONRPC.Generic {
     func determineResponseType() throws -> SwiftFulcrum.RPC.Response.Kind<Payload> {
-        if hasMethod || hasParams {
+        if hasSubscriptionMembers {
             guard id == nil, !hasError, !hasResult, let method, let params else {
                 throw JSONRPCResponseDecodeError.wrongResponseType
             }
