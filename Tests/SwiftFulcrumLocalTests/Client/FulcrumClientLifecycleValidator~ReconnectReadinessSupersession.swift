@@ -6,6 +6,28 @@ import SwiftFulcrumTestSupport
 @testable import SwiftFulcrum
 
 extension FulcrumClientLifecycleValidator {
+    @Test("late read observes cancellation from an installed recovery", .timeLimit(.minutes(1)))
+    func lateReadObservesFinishedRecoveryCancellation() async throws {
+        let (fulcrum, transport) = try await makeStartedFulcrum()
+        let networkClient = await fulcrum.client
+
+        try await transport.reconnect(with: nil)
+        await transport.configureConnectionState(.connected)
+        let recovery = try #require(await networkClient.beginAutomaticReconnectRecovery())
+        _ = try await transport.dequeueOutgoing(method: "server.version")
+        let generation = try #require(await networkClient.reconnectRecoveryTaskGenerationIdentifier)
+        recovery.cancel()
+        await #expect(throws: CancellationError.self) { try await recovery.value }
+        try #require(await networkClient.reconnectRecoveryTaskGenerationIdentifier == generation)
+
+        await #expect(throws: CancellationError.self) {
+            try await fulcrum.request(SwiftFulcrum.API.blockchain.headers.tip,
+                options: .init(timeout: .milliseconds(500)))
+        }
+        #expect(await fulcrum.makeInflightUnaryCallCount() == 0)
+        await fulcrum.stop()
+    }
+
     @Test("superseded automatic reconnect recovery does not disconnect transport", .timeLimit(.minutes(1)))
     func preserveTransportWhenAutomaticReconnectRecoveryIsSuperseded() async throws {
         let (fulcrum, transport) = try await makeStartedFulcrum()

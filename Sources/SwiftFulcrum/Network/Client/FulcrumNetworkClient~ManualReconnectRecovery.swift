@@ -17,6 +17,7 @@ extension FulcrumNetworkClient {
 
             do {
                 _ = try await ensureNegotiatedProtocol()
+                advanceManualProtocolReadiness(for: generationIdentifier)
                 OpalDiagnostics.logger(category: .swiftFulcrumReconnect).record(
                     event: .swiftFulcrumClientReconnectRecoveryBegin,
                     level: .info,
@@ -27,6 +28,7 @@ extension FulcrumNetworkClient {
                     recoveryGeneration: recoveryGeneration
                 )
             } catch {
+                try Task.checkCancellation()
                 let currentReconnectSuccessCount =
                     await transport.reconnectSuccesses
                 guard currentReconnectSuccessCount != reconnectSuccessCount else {

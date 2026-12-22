@@ -16,6 +16,8 @@ extension FulcrumNetworkClient {
         }
 
         let owner = self
+        let generation = connectionRecoveryGeneration
+        let generationAuthority = connectionRecoveryGenerationAuthority
         let task = Task<Bool, Never> {
 
             let didRemove = await owner.cleanUpSubscriptionSetup(
@@ -41,13 +43,15 @@ extension FulcrumNetworkClient {
                 return didRemove
             }
 
-            try? await owner.send(data: requestData)
+            try? await owner.send(data: requestData, sendAuthorization: .init {
+                generationAuthority.value == generation
+            })
             return didRemove
         }
 
-        subscriptionRegistry.recordCleanupTask(task, for: subscriptionKey)
+        subscriptionRegistry.recordCleanupTask(task, for: subscriptionKey, requestIdentifier: requestIdentifier)
         let didRemove = await task.value
-        subscriptionRegistry.removeCleanupTask(for: subscriptionKey)
+        subscriptionRegistry.removeCleanupTask(task, for: subscriptionKey)
         return didRemove
     }
 }

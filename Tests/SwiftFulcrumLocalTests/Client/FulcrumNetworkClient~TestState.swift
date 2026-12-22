@@ -24,11 +24,4 @@ extension FulcrumNetworkClient {
     func makeInflightUnaryCallCount() async -> Int {
         await router.makeInflightUnaryCallCount()
     }
-
-    func recordSubscriptionCleanupTask(
-        _ task: Task<Bool, Never>,
-        for key: SubscriptionKey
-    ) {
-        subscriptionRegistry.recordCleanupTask(task, for: key)
-    }
 }

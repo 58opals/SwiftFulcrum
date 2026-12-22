@@ -4,6 +4,8 @@ import Foundation
 import OpalDiagnostics
 
 extension FulcrumNetworkClient {
+    private static let maximumConcurrentSubscriptionRestores = 4
+
     func resubscribeStoredMethods(
         reconnectSuccessCount: Int,
         recoveryGeneration: UInt64
@@ -13,25 +15,21 @@ extension FulcrumNetworkClient {
             reconnectSuccessCount: reconnectSuccessCount,
             recoveryGeneration: recoveryGeneration
         )
-        try await awaitPendingSubscriptionCleanups()
-        try Task.checkCancellation()
-        try await ensureSubscriptionRestoreIsCurrent(
-            reconnectSuccessCount: reconnectSuccessCount,
-            recoveryGeneration: recoveryGeneration
-        )
         let methods = subscriptionRegistry.makeStoredMethods()
-        for (subscriptionKey, method) in methods {
-            try Task.checkCancellation()
-            try await ensureSubscriptionRestoreIsCurrent(
-                reconnectSuccessCount: reconnectSuccessCount,
-                recoveryGeneration: recoveryGeneration
-            )
-            try await restoreStoredSubscription(
-                method,
-                for: subscriptionKey,
-                reconnectSuccessCount: reconnectSuccessCount,
-                recoveryGeneration: recoveryGeneration
-            )
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for (index, entry) in methods.enumerated() {
+                if index >= Self.maximumConcurrentSubscriptionRestores { _ = try await group.next() }
+                try Task.checkCancellation()
+                group.addTask {
+                    try await self.restoreStoredSubscription(
+                        entry.method,
+                        for: entry.key,
+                        reconnectSuccessCount: reconnectSuccessCount,
+                        recoveryGeneration: recoveryGeneration
+                    )
+                }
+            }
+            try await group.waitForAll()
         }
         try Task.checkCancellation()
         try await ensureSubscriptionRestoreIsCurrent(
@@ -46,131 +44,46 @@ extension FulcrumNetworkClient {
         reconnectSuccessCount: Int,
         recoveryGeneration: UInt64? = nil
     ) async throws {
-        let restoreReconnectSuccessCount = reconnectSuccessCount
-        let restoreRecoveryGeneration =
-            recoveryGeneration
-            ?? connectionRecoveryGeneration
+        let recoveryGeneration = recoveryGeneration ?? connectionRecoveryGeneration
         try await ensureSubscriptionRestoreIsCurrent(
-            reconnectSuccessCount: restoreReconnectSuccessCount,
-            recoveryGeneration: restoreRecoveryGeneration
+            reconnectSuccessCount: reconnectSuccessCount,
+            recoveryGeneration: recoveryGeneration
         )
 
+        try Task.checkCancellation()
+        guard let origin = subscriptionRegistry.originRequestIdentifier(for: subscriptionKey),
+              !subscriptionRegistry.isCleaningUpSubscription(for: subscriptionKey) else { return }
         let requestIdentifier = UUID()
-        let restoreContext = SubscriptionRestoreContext(
+        let context = SubscriptionRestoreContext(
             subscriptionKey: subscriptionKey,
             requestIdentifier: requestIdentifier,
-            streamRegistrationIdentifier: subscriptionRegistry.originRequestIdentifier(for: subscriptionKey) ?? requestIdentifier,
-            reconnectSuccessCount: restoreReconnectSuccessCount,
-            recoveryGeneration: restoreRecoveryGeneration,
+            streamRegistrationIdentifier: origin,
+            reconnectSuccessCount: reconnectSuccessCount,
+            recoveryGeneration: recoveryGeneration,
             recoveryGenerationAuthority: connectionRecoveryGenerationAuthority
         )
-        let request = method.createRequest(with: requestIdentifier)
-        guard let requestData = request.data else {
-            let error = SwiftFulcrum.Client.Error.coding(.encode(nil))
-            let didRemove = await cleanUpSubscriptionSetup(
-                for: subscriptionKey,
-                requestIdentifier: requestIdentifier,
-                reason: .streamTermination(error)
-            )
-            if didRemove {
-                OpalDiagnostics.logger(category: .fulcrum).record(
-                    event: .swiftFulcrumClientSubscriptionRestoreFailed,
-                    level: .info,
-                    traceID: OpalDiagnostics.TraceID(swiftFulcrumRequestID: requestIdentifier),
-                    fields: makeClientDiagnosticFields([
-                        .swiftFulcrumPrivateField("subscription_identifier", subscriptionKey.identifier ?? ""),
-                        .swiftFulcrumMethodPath(method.path),
-                        .swiftFulcrumField("removed", didRemove)
-                    ] + OpalDiagnostics.Field.swiftFulcrumErrorFields(error))
-                )
-            }
-            return
-        }
-        let owner = self
-        let restoreTask = Task<Void, Swift.Error> {
-            try Task.checkCancellation()
-            try await owner.ensureSubscriptionRestoreIsCurrent(
-                reconnectSuccessCount: restoreReconnectSuccessCount,
-                recoveryGeneration: restoreRecoveryGeneration
-            )
-            let rawResponseStream = try await owner.registerUnaryResponse(
-                for: requestIdentifier,
-                subscriptionRestore: restoreContext
-            )
-            guard await owner.isCurrentSubscriptionSetupRequestIdentifier(
-                requestIdentifier,
-                for: subscriptionKey
-            ) else {
-                throw CancellationError()
-            }
-            try await owner.ensureSubscriptionRestoreIsCurrent(
-                reconnectSuccessCount: restoreReconnectSuccessCount,
-                recoveryGeneration: restoreRecoveryGeneration
-            )
-
-            try Task.checkCancellation()
-            try await owner.send(data: requestData)
-            guard await owner.isCurrentSubscriptionSetupRequestIdentifier(
-                requestIdentifier,
-                for: subscriptionKey
-            ) else {
-                throw CancellationError()
-            }
-            try await owner.ensureSubscriptionRestoreIsCurrent(
-                reconnectSuccessCount: restoreReconnectSuccessCount,
-                recoveryGeneration: restoreRecoveryGeneration
-            )
-
-            let rawResponse = try await owner.awaitUnaryResponse(from: rawResponseStream)
-            guard await owner.isCurrentSubscriptionSetupRequestIdentifier(
-                requestIdentifier,
-                for: subscriptionKey
-            ) else {
-                throw CancellationError()
-            }
-            try await owner.ensureSubscriptionRestoreIsCurrent(
-                reconnectSuccessCount: restoreReconnectSuccessCount,
-                recoveryGeneration: restoreRecoveryGeneration
-            )
-
-            switch try SwiftFulcrum.RPC.Response.JSONRPC.classifyErasedResponse(from: rawResponse) {
-            case .regular:
-                await owner.clearSubscriptionSetupRequestIdentifier(requestIdentifier, for: subscriptionKey)
-                await OpalDiagnostics.logger(category: .fulcrum).record(
-                    event: .swiftFulcrumClientSubscriptionRestored,
-                    level: .info,
-                    traceID: OpalDiagnostics.TraceID(swiftFulcrumRequestID: requestIdentifier),
-                    fields: owner.makeClientDiagnosticFields([
-                        .swiftFulcrumPrivateField("subscription_identifier", subscriptionKey.identifier ?? ""),
-                        .swiftFulcrumMethodPath(method.path)
-                    ])
-                )
-            case .error(let error):
-                throw error
-            case .empty(let identifier):
-                throw SwiftFulcrum.Client.Error.client(.emptyResponse(identifier))
-            }
+        let restoreTask = Task {
+            try await self.sendSubscriptionRestore(method, context: context)
         }
 
         recordSubscriptionSetupRequestIdentifier(requestIdentifier, task: restoreTask, for: subscriptionKey)
 
+        let execution = Call.ExecutionContext(
+            task: restoreTask, token: nil, timeout: .seconds(5), timeoutState: .init()
+        ) { [self] error in
+            await cancelUnary(requestIdentifier, error: error)
+        }
+
         do {
-            try await withTaskCancellationHandler {
-                try await restoreTask.value
-            } onCancel: {
-                restoreTask.cancel()
-                Task {
-                    await owner.cancelUnary(requestIdentifier, error: CancellationError())
-                }
-            }
+            try await execution.value()
             try await ensureSubscriptionRestoreIsCurrent(
-                reconnectSuccessCount: restoreReconnectSuccessCount,
-                recoveryGeneration: restoreRecoveryGeneration
+                reconnectSuccessCount: reconnectSuccessCount,
+                recoveryGeneration: recoveryGeneration
             )
         } catch {
             if await isSubscriptionRestoreSuperseded(
-                reconnectSuccessCount: restoreReconnectSuccessCount,
-                recoveryGeneration: restoreRecoveryGeneration
+                reconnectSuccessCount: reconnectSuccessCount,
+                recoveryGeneration: recoveryGeneration
             ) {
                 await preserveStoredSubscriptionAfterSupersededRestore(
                     for: subscriptionKey,
@@ -206,4 +119,51 @@ extension FulcrumNetworkClient {
             }
         }
     }
+
+    private func sendSubscriptionRestore(
+        _ method: SwiftFulcrum.RPC.Method,
+        context: SubscriptionRestoreContext
+    ) async throws {
+        let id = context.requestIdentifier
+        let key = context.subscriptionKey
+        guard let data = method.createRequest(with: id).data else {
+            throw SwiftFulcrum.Client.Error.coding(.encode(nil))
+        }
+
+        do {
+            try Task.checkCancellation()
+            let responseStream = try await registerUnaryResponse(for: id, subscriptionRestore: context)
+            guard await isSubscriptionRestoreCurrent(context) else { throw CancellationError() }
+            try Task.checkCancellation()
+            try await send(data: data, sendAuthorization: .init {
+                context.recoveryGenerationAuthority.value == context.recoveryGeneration
+            })
+
+            let response = try await awaitUnaryResponse(from: responseStream)
+            guard await isSubscriptionRestoreCurrent(context) else { throw CancellationError() }
+            try Task.checkCancellation()
+            switch try SwiftFulcrum.RPC.Response.JSONRPC.classifyErasedResponse(from: response) {
+            case .regular:
+                clearSubscriptionSetupRequestIdentifier(id, for: key)
+                OpalDiagnostics.logger(category: .fulcrum).record(
+                    event: .swiftFulcrumClientSubscriptionRestored,
+                    level: .info,
+                    traceID: OpalDiagnostics.TraceID(swiftFulcrumRequestID: id),
+                    fields: makeClientDiagnosticFields([
+                        .swiftFulcrumPrivateField("subscription_identifier", key.identifier ?? ""),
+                        .swiftFulcrumMethodPath(method.path)
+                    ])
+                )
+            case .error(let error):
+                throw error
+            case .empty(let identifier):
+                throw SwiftFulcrum.Client.Error.client(.emptyResponse(identifier))
+            }
+        } catch {
+            // A timed-out send can finish after the restore owner has already moved on.
+            await cancelUnary(id, error: error)
+            throw error
+        }
+    }
+
 }

@@ -16,12 +16,6 @@ extension FulcrumNetworkClient {
         guard let task = subscriptionRegistry.cleanupTask(for: key) else { return }
         _ = try await task.awaitCancellableValue(cancelUnderlyingTask: false)
     }
-
-    func awaitPendingSubscriptionCleanups() async throws {
-        for task in subscriptionRegistry.makeCleanupTasks() {
-            _ = try await task.awaitCancellableValue(cancelUnderlyingTask: false)
-        }
-    }
 }
 
 extension FulcrumNetworkClient {

@@ -29,14 +29,6 @@ extension FulcrumClientLifecycleValidator {
         let firstVersionRequest = try await decodeRequestObject(
             await transport.dequeueOutgoing()
         )
-        try await respondToProtocolRequest(
-            firstVersionRequest,
-            result: ["Generation A", "1.5.3"],
-            transport: transport
-        )
-        let firstFeaturesRequest = try await decodeRequestObject(
-            await transport.dequeueOutgoing()
-        )
         let versionRequestCountAfterFirstRecovery = try await countSentMethodOccurrences(
             "server.version",
             transport: transport
@@ -62,8 +54,8 @@ extension FulcrumClientLifecycleValidator {
         }
 
         try await respondToProtocolRequest(
-            firstFeaturesRequest,
-            result: makeServerFeatures(serverVersion: "Generation A"),
+            firstVersionRequest,
+            result: ["Generation A", "1.5.3"],
             transport: transport
         )
         await #expect(throws: CancellationError.self) {

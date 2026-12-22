@@ -6,7 +6,7 @@ import SwiftFulcrumTestSupport
 @testable import SwiftFulcrum
 
 extension FulcrumClientLifecycleValidator {
-    @Test("new reconnect preserves a subscription awaiting restore", .timeLimit(.minutes(1)))
+    @Test("new reconnect restores surviving interest and ignores old replies", .timeLimit(.minutes(1)))
     func preserveSubscriptionWhenReconnectSupersedesRestore() async throws {
         let (fulcrum, transport) = try await makeStartedFulcrum()
         let networkClient = await fulcrum.client
@@ -16,6 +16,18 @@ extension FulcrumClientLifecycleValidator {
             transport: transport
         )
         let updates = subscription.updates
+        let scriptHashMethod = SwiftFulcrum.RPC.Method.blockchain(.scripthash(.subscribe(
+            scripthash: String(repeating: "b", count: 64)
+        )))
+        let otherSetup = Task<ScriptHashSubscription, Swift.Error> {
+            try await fulcrum.subscribe(method: scriptHashMethod, options: .init(timeout: .seconds(5)))
+        }
+        let otherRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
+        try await transport.enqueueIncoming(.data(TransportTestActor.encodeResponsePayload(
+            identifier: extractRequestIdentifier(from: otherRequest), result: NSNull()
+        )))
+        let cancelled = try await otherSetup.value
+
 
         try await transport.reconnect(with: nil)
         await transport.configureConnectionState(.connected)
@@ -28,14 +40,17 @@ extension FulcrumClientLifecycleValidator {
 
         try await transport.completeProtocolNegotiation()
         let firstRestoreRequest = try await decodeRequestObject(
-            await transport.dequeueOutgoing()
+            transport.dequeueOutgoing(method: method.path)
         )
-        #expect(firstRestoreRequest["method"] as? String == method.path)
+        let otherRestoreRequest = try await decodeRequestObject(
+            transport.dequeueOutgoing(method: scriptHashMethod.path)
+        )
         let firstRestoreIdentifier = try extractRequestIdentifier(from: firstRestoreRequest)
-        let didRegisterFirstRestoreRoute = await waitUntil(timeout: .seconds(2)) {
-            await fulcrum.makeInflightUnaryCallCount() == 1
-        }
-        try #require(didRegisterFirstRestoreRoute)
+        #expect(await fulcrum.makeActiveSubscriptionCount() == 2)
+        await cancelled.cancel()
+        #expect(await NetworkTestClient.detectStreamTermination(cancelled.updates, within: .seconds(2)))
+        #expect(await fulcrum.makeActiveSubscriptionCount() == 1)
+        #expect(await fulcrum.makeInflightUnaryCallCount() == 1)
         let firstRecoveryGeneration = try #require(
             await networkClient.reconnectRecoveryTaskGenerationIdentifier
         )
@@ -73,33 +88,11 @@ extension FulcrumClientLifecycleValidator {
         #expect(preservedSubscriptions.first?.phase.contains("active") == true)
         #expect(await fulcrum.makeInflightUnaryCallCount() == 1)
 
-        let secondVersionIdentifier = try extractRequestIdentifier(
-            from: secondVersionRequest
-        )
-        let secondVersionPayload = try TransportTestActor.encodeResponsePayload(
-            identifier: secondVersionIdentifier,
+        try await transport.enqueueIncoming(.data(TransportTestActor.encodeResponsePayload(
+            identifier: extractRequestIdentifier(from: secondVersionRequest),
             result: ["SwiftFulcrum.Client 2.0", "1.5.3"]
-        )
-        await transport.enqueueIncoming(.data(secondVersionPayload))
-
-        let secondFeaturesRequest = try await decodeRequestObject(
-            await transport.dequeueOutgoing()
-        )
-        #expect(secondFeaturesRequest["method"] as? String == "server.features")
-        let secondFeaturesIdentifier = try extractRequestIdentifier(
-            from: secondFeaturesRequest
-        )
-        let secondFeaturesPayload = try TransportTestActor.encodeResponsePayload(
-            identifier: secondFeaturesIdentifier,
-            result: [
-                "genesis_hash": String(repeating: "0", count: 64),
-                "hash_function": "sha256",
-                "server_version": "SwiftFulcrum.Client 2.0",
-                "protocol_max": "1.6.0",
-                "protocol_min": "1.4.0"
-            ]
-        )
-        await transport.enqueueIncoming(.data(secondFeaturesPayload))
+        )))
+        _ = try await transport.dequeueOutgoing(method: "server.features")
 
         let secondRestoreRequest = try await decodeRequestObject(
             await transport.dequeueOutgoing()
@@ -112,6 +105,9 @@ extension FulcrumClientLifecycleValidator {
             identifier: firstRestoreIdentifier,
             result: ["height": 920_000, "hex": String(repeating: "a", count: 160)]
         )
+        try await transport.enqueueIncoming(.data(TransportTestActor.encodeResponsePayload(
+            identifier: extractRequestIdentifier(from: otherRestoreRequest), result: "obsolete"
+        )))
         await transport.enqueueIncoming(.data(obsoleteRestorePayload))
         let secondRestorePayload = try TransportTestActor.encodeResponsePayload(
             identifier: secondRestoreIdentifier,
@@ -124,6 +120,7 @@ extension FulcrumClientLifecycleValidator {
 
         try await secondRecoveryTask.value
         #expect(await fulcrum.makeActiveSubscriptionCount() == 1)
+        #expect(try await countSentMethodOccurrences(scriptHashMethod.path, transport: transport) == 2)
         let restoredUpdate = try await waitForFirstStreamElement(updates, within: .seconds(2))
         #expect(restoredUpdate?.blocks.first?.height == 930_000)
 

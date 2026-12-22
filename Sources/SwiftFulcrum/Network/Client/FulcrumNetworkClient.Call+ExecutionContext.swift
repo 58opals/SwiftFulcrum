@@ -69,7 +69,7 @@ extension FulcrumNetworkClient.Call {
 
             return try await withThrowingTaskGroup(of: Success.self) { group in
                 group.addTask {
-                    try await task.value
+                    try await task.awaitCancellableValue(cancelUnderlyingTask: false)
                 }
                 group.addTask {
                     try await Task.sleep(for: timeout)

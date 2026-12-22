@@ -5,7 +5,7 @@ import Foundation
 extension FulcrumNetworkClient {
     struct SubscriptionRegistry: Sendable {
         private var records: [SubscriptionKey: SubscriptionRecord] = .init()
-        private var cleanupTasks: [SubscriptionKey: Task<Bool, Never>] = .init()
+        private var cleanupTasks: [SubscriptionKey: (requestIdentifier: UUID, task: Task<Bool, Never>)] = [:]
 
         var count: Int { records.count }
 
@@ -26,18 +26,20 @@ extension FulcrumNetworkClient {
         }
 
         func cleanupTask(for key: SubscriptionKey) -> Task<Bool, Never>? {
-            cleanupTasks[key]
+            cleanupTasks[key]?.task
         }
 
-        func makeCleanupTasks() -> [Task<Bool, Never>] {
-            Array(cleanupTasks.values)
+        func isCleaningUpSubscription(for key: SubscriptionKey) -> Bool {
+            guard let cleanup = cleanupTasks[key] else { return false }
+            return acceptsCleanupRequest(cleanup.requestIdentifier, for: key, requiringRoutableRequest: false)
         }
 
-        mutating func recordCleanupTask(_ task: Task<Bool, Never>, for key: SubscriptionKey) {
-            cleanupTasks[key] = task
+        mutating func recordCleanupTask(_ task: Task<Bool, Never>, for key: SubscriptionKey, requestIdentifier: UUID) {
+            cleanupTasks[key] = (requestIdentifier: requestIdentifier, task: task)
         }
 
-        mutating func removeCleanupTask(for key: SubscriptionKey) {
+        mutating func removeCleanupTask(_ task: Task<Bool, Never>, for key: SubscriptionKey) {
+            guard cleanupTasks[key]?.task == task else { return }
             cleanupTasks.removeValue(forKey: key)
         }
 
@@ -182,7 +184,7 @@ extension FulcrumNetworkClient {
         ) {
             let setupTasks = records.values.compactMap(\.phase.setupTask)
             let cancellationRegistrations = records.values.compactMap(\.cancellationRegistration)
-            let cleanupTasks = Array(cleanupTasks.values)
+            let cleanupTasks = cleanupTasks.values.map(\.task)
             let didRemoveStoredSubscriptions = !records.isEmpty
 
             records.removeAll(keepingCapacity: false)

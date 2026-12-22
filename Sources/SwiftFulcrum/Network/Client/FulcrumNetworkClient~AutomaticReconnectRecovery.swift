@@ -76,6 +76,7 @@ extension FulcrumNetworkClient {
             automaticReconnectRecoveryGeneration = recoveryGeneration
         }
         automaticReconnectRecoveryPredecessorTask = nil
+        protocolReadinessByRecovery[generationIdentifier] = ProtocolReadiness()
         let owner = self
         let task = Task<Void, Swift.Error> {
             do {
@@ -89,13 +90,16 @@ extension FulcrumNetworkClient {
                     reconnectSuccessCount: reconnectSuccessCount,
                     recoveryGeneration: recoveryGeneration
                 )
+                await owner.finishProtocolReadiness(for: generationIdentifier)
             } catch is CancellationError {
+                await owner.finishProtocolReadiness(for: generationIdentifier, error: CancellationError())
                 throw CancellationError()
             } catch {
                 guard await owner.isCurrentAutomaticReconnectRecovery(
                     generationIdentifier: generationIdentifier,
                     recoveryGeneration: recoveryGeneration
                 ) else {
+                    await owner.finishProtocolReadiness(for: generationIdentifier, error: CancellationError())
                     throw CancellationError()
                 }
                 OpalDiagnostics.logger(category: .swiftFulcrumReconnect).record(
@@ -110,6 +114,7 @@ extension FulcrumNetworkClient {
                     generationIdentifier: generationIdentifier,
                     recoveryGeneration: recoveryGeneration
                 )
+                await owner.finishProtocolReadiness(for: generationIdentifier, error: error)
                 throw error
             }
         }
@@ -141,6 +146,7 @@ extension FulcrumNetworkClient {
         )
 
         _ = try await ensureNegotiatedProtocol()
+        finishProtocolReadiness(for: generationIdentifier)
         try await resubscribeStoredMethods(
             reconnectSuccessCount: reconnectSuccessCount,
             recoveryGeneration: recoveryGeneration

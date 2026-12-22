@@ -6,7 +6,6 @@ extension FulcrumNetworkClient {
     enum ReconnectRecoveryState: Sendable {
         case idle
         case needed
-        case waitingForConnection
         case recovering(Task<Void, Swift.Error>)
 
         var recoveryTask: Task<Void, Swift.Error>? {
@@ -16,7 +15,7 @@ extension FulcrumNetworkClient {
 
         var needsRecovery: Bool {
             switch self {
-            case .needed, .waitingForConnection, .recovering:
+            case .needed, .recovering:
                 return true
             case .idle:
                 return false

@@ -14,10 +14,12 @@ extension FulcrumNetworkClient {
         default:
             let negotiatedSession = try await ensureNegotiatedProtocol()
             try Task.checkCancellation()
-            try validateRequestSupport(
-                for: request.requestedMethod,
-                in: negotiatedSession
-            )
+            try await validateRequestSupport(for: request.requestedMethod, in: negotiatedSession)
+            guard negotiatedSession.generationIdentifier == state.negotiatedSession.generationIdentifier,
+                  negotiatedSession.recoveryGeneration == connectionRecoveryGeneration,
+                  reconnectTask == nil || manualReconnectRecoverySuccessCount == negotiatedSession.reconnectSuccessCount else {
+                throw makeReconnectSupersededRouteError()
+            }
         }
 
         guard let data = request.data else { throw SwiftFulcrum.Client.Error.coding(.encode(nil)) }

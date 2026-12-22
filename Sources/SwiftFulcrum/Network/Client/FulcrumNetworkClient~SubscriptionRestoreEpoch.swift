@@ -21,8 +21,8 @@ extension FulcrumNetworkClient {
         reconnectSuccessCount: Int,
         recoveryGeneration: UInt64
     ) async throws {
-        guard connectionRecoveryGeneration == recoveryGeneration,
-              await transport.reconnectSuccesses == reconnectSuccessCount else {
+        guard await transport.reconnectSuccesses == reconnectSuccessCount,
+              connectionRecoveryGeneration == recoveryGeneration else {
             throw CancellationError()
         }
     }
@@ -31,10 +31,9 @@ extension FulcrumNetworkClient {
         reconnectSuccessCount: Int,
         recoveryGeneration: UInt64
     ) async -> Bool {
-        guard connectionRecoveryGeneration == recoveryGeneration else {
-            return true
-        }
-        return await transport.reconnectSuccesses != reconnectSuccessCount
+        let currentReconnectSuccessCount = await transport.reconnectSuccesses
+        return connectionRecoveryGeneration != recoveryGeneration
+            || currentReconnectSuccessCount != reconnectSuccessCount
     }
 
     func preserveStoredSubscriptionAfterSupersededRestore(

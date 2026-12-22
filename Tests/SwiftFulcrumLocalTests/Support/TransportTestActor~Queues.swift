@@ -25,6 +25,20 @@ extension TransportTestActor {
         }
     }
 
+    func dequeueOutgoing(method: String) async throws -> URLSessionWebSocketTask.Message {
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(2)
+        repeat {
+            if let index = outgoingQueue.firstIndex(where: { message in
+                (try? Self.decodeJSONObject(from: message)["method"] as? String) == method
+            }) {
+                return outgoingQueue.remove(at: index)
+            }
+            try await Task.sleep(for: .milliseconds(1))
+        } while clock.now < deadline
+        throw SwiftFulcrum.Client.Error.client(.timeout(.seconds(2)))
+    }
+
     func flushIncomingBuffer() {
         guard let incomingContinuation else { return }
         for entry in incomingBuffer {

@@ -3,13 +3,15 @@
 import Foundation
 
 extension FulcrumNetworkClient {
+    private static let protocolRequestTimeout = Duration.seconds(5)
+
     func ensureNegotiatedProtocol() async throws -> NegotiatedSession {
         if state.negotiatedSession.negotiatedProtocol != nil {
             return state.negotiatedSession
         }
 
         let generationIdentifier = state.negotiatedSession.generationIdentifier
-        let negotiationTask: Task<NegotiatedSession, Swift.Error>
+        let negotiationTask: Task<Void, Swift.Error>
         if let existingNegotiationTask = state.negotiatedSession.negotiationTask {
             negotiationTask = existingNegotiationTask
         } else {
@@ -28,15 +30,15 @@ extension FulcrumNetworkClient {
             let remainingWaiterCount = cancellationCoordinator.removeWaiter()
             if state.negotiatedSession.generationIdentifier == generationIdentifier {
                 state.negotiatedSession.negotiationWaiterCount -= 1
-                if Task.isCancelled, remainingWaiterCount == 0 {
-                    negotiationTask.cancel()
+                if Task.isCancelled, remainingWaiterCount == 0,
+                   state.negotiatedSession.negotiatedProtocol == nil {
                     clearNegotiatedSession(generationIdentifier: generationIdentifier)
                 }
             }
         }
 
         do {
-            let negotiatedSession = try await negotiationTask.awaitCancellableValue(
+            try await negotiationTask.awaitCancellableValue(
                 shouldCancelUnderlyingTask: {
                     cancellationCoordinator.shouldCancelUnderlyingTaskForCancellingWaiter
                 }
@@ -44,13 +46,12 @@ extension FulcrumNetworkClient {
             guard state.negotiatedSession.generationIdentifier == generationIdentifier else {
                 throw CancellationError()
             }
-            state.negotiatedSession.negotiatedProtocol = negotiatedSession.negotiatedProtocol
-            state.negotiatedSession.serverSoftwareVersion = negotiatedSession.serverSoftwareVersion
-            state.negotiatedSession.serverFeatures = negotiatedSession.serverFeatures
-            state.negotiatedSession.negotiationTask = nil
             return state.negotiatedSession
         } catch {
-            if Task.isCancelled, error is CancellationError {
+            try Task.checkCancellation()
+            guard state.negotiatedSession.generationIdentifier == generationIdentifier else {
+                // Both supersession and another waiter clearing a failed attempt can change the session.
+                if error as? SwiftFulcrum.Client.Error == .client(.cancelled) { throw CancellationError() }
                 throw error
             }
             clearNegotiatedSession(generationIdentifier: generationIdentifier)
@@ -62,62 +63,50 @@ extension FulcrumNetworkClient {
         guard state.negotiatedSession.generationIdentifier == generationIdentifier else {
             return
         }
-        state.negotiatedSession = .init()
+        resetNegotiatedSession()
     }
 
-    private func performProtocolNegotiation(
-        generationIdentifier: UUID
-    ) async throws -> NegotiatedSession {
-        let negotiationArgument = protocolNegotiation.makeArgument()
-        let supportedRange = protocolNegotiation.supportedRange
-
+    private func performProtocolNegotiation(generationIdentifier: UUID) async throws {
+        let recoveryGeneration = connectionRecoveryGeneration
+        let reconnectSuccessCount = await transport.reconnectSuccesses
         let (_, version): (UUID, SwiftFulcrum.Response.Server.Version) = try await call(
-            method: .server(
-                .version(
-                    clientName: protocolNegotiation.clientName,
-                    protocolNegotiation: negotiationArgument
-                )
-            )
+            method: .server(.version(
+                clientName: protocolNegotiation.clientName,
+                protocolNegotiation: protocolNegotiation.makeArgument()
+            )),
+            options: .init(timeout: Self.protocolRequestTimeout)
         )
-
-        let negotiatedProtocol = try supportedRange.validateNegotiatedVersion(
+        let negotiatedProtocol = try protocolNegotiation.supportedRange.validateNegotiatedVersion(
             version.negotiatedProtocolVersion
         )
 
-        guard state.negotiatedSession.generationIdentifier == generationIdentifier else {
+        let currentReconnectSuccessCount = await transport.reconnectSuccesses
+        try Task.checkCancellation()
+        guard currentReconnectSuccessCount == reconnectSuccessCount,
+              recoveryGeneration == connectionRecoveryGeneration,
+              state.negotiatedSession.generationIdentifier == generationIdentifier else {
             throw CancellationError()
         }
 
-        var negotiatedSession = NegotiatedSession(
-            generationIdentifier: generationIdentifier
-        )
-        negotiatedSession.negotiatedProtocol = negotiatedProtocol
-        negotiatedSession.serverSoftwareVersion = version.serverVersion
-        state.negotiatedSession.negotiatedProtocol = negotiatedSession.negotiatedProtocol
-        state.negotiatedSession.serverSoftwareVersion = negotiatedSession.serverSoftwareVersion
-
-        do {
-            try Task.checkCancellation()
-            let features = try await fetchServerFeatures()
-            guard state.negotiatedSession.generationIdentifier == generationIdentifier else {
-                throw CancellationError()
-            }
-            negotiatedSession.serverFeatures = features
-            state.negotiatedSession.serverFeatures = features
-        } catch {
-            guard state.negotiatedSession.generationIdentifier == generationIdentifier else {
-                throw CancellationError()
-            }
+        state.negotiatedSession.reconnectSuccessCount = reconnectSuccessCount
+        state.negotiatedSession.recoveryGeneration = recoveryGeneration
+        state.negotiatedSession.negotiatedProtocol = negotiatedProtocol
+        state.negotiatedSession.serverSoftwareVersion = version.serverVersion
+        state.negotiatedSession.negotiationTask = nil
+        state.negotiatedSession.featuresTask = Task {
+            await discoverServerFeatures(generationIdentifier: generationIdentifier)
         }
-
-        guard state.negotiatedSession.generationIdentifier == generationIdentifier else {
-            throw CancellationError()
-        }
-        return negotiatedSession
     }
 
-    private func fetchServerFeatures() async throws -> ServerFeatures {
-        let (_, features): (UUID, ServerFeatures) = try await call(method: .server(.features))
-        return features
+    private func discoverServerFeatures(generationIdentifier: UUID) async {
+        guard !Task.isCancelled,
+              state.negotiatedSession.generationIdentifier == generationIdentifier else { return }
+        let response: (UUID, ServerFeatures)? = try? await call(
+            method: .server(.features),
+            options: .init(timeout: Self.protocolRequestTimeout)
+        )
+        guard state.negotiatedSession.generationIdentifier == generationIdentifier else { return }
+        state.negotiatedSession.serverFeatures = response?.1
+        state.negotiatedSession.featuresTask = nil
     }
 }

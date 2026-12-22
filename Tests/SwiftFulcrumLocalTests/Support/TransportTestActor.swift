@@ -23,6 +23,7 @@ actor TransportTestActor: TransportAdapter {
     var shouldPauseNextConnectionStateRead = false
     var pendingConnectionStateReadContinuations: [CheckedContinuation<Void, Never>] = .init()
     var endpointReadsBeforePause: Int?
+    var shouldKeepEndpointReadsPaused = false
     var pendingEndpointReadContinuations: [CheckedContinuation<Void, Never>] = .init()
 
     var outgoingQueue: [URLSessionWebSocketTask.Message] = .init()
@@ -81,7 +82,7 @@ actor TransportTestActor: TransportAdapter {
         get async {
             if let endpointReadsBeforePause {
                 if endpointReadsBeforePause == 0 {
-                    self.endpointReadsBeforePause = nil
+                    if !shouldKeepEndpointReadsPaused { self.endpointReadsBeforePause = nil }
                     await withCheckedContinuation { continuation in
                         pendingEndpointReadContinuations.append(continuation)
                     }

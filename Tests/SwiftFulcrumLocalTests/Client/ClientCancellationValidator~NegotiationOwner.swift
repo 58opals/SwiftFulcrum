@@ -92,7 +92,7 @@ extension ClientCancellationValidator {
             return
         }
 
-        let featuresObject = try TransportTestActor.decodeJSONObject(from: await transport.dequeueOutgoing())
+        let featuresObject = try TransportTestActor.decodeJSONObject(from: try await transport.dequeueOutgoing(method: "server.features"))
         let featuresIdentifier = try extractRequestIdentifier(from: featuresObject)
         let featuresPayload = try TransportTestActor.encodeResponsePayload(
             identifier: featuresIdentifier,

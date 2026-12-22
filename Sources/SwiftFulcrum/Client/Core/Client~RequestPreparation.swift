@@ -11,12 +11,14 @@ extension SwiftFulcrum.Client {
     func prepareClientForRequests(
         until deadline: TimeoutDeadline?,
         observedStopGeneration: UInt64,
-        cancellationToken: FulcrumNetworkClient.Call.Token?
+        cancellationToken: FulcrumNetworkClient.Call.Token?,
+        waitForSubscriptions: Bool = true
     ) async throws {
         guard let cancellationToken else {
             return try await prepareClientForRequests(
                 until: deadline,
-                observedStopGeneration: observedStopGeneration
+                observedStopGeneration: observedStopGeneration,
+                waitForSubscriptions: waitForSubscriptions
             )
         }
 
@@ -25,7 +27,8 @@ extension SwiftFulcrum.Client {
             try Task.checkCancellation()
             try await prepareClientForRequests(
                 until: deadline,
-                observedStopGeneration: observedStopGeneration
+                observedStopGeneration: observedStopGeneration,
+                waitForSubscriptions: waitForSubscriptions
             )
         }
         let registrationID = await cancellationToken.register {
@@ -54,7 +57,8 @@ extension SwiftFulcrum.Client {
 
     func prepareClientForRequests(
         until deadline: TimeoutDeadline?,
-        observedStopGeneration: UInt64
+        observedStopGeneration: UInt64,
+        waitForSubscriptions: Bool
     ) async throws {
         if !isRunning {
             try await executeBeforeDeadline(deadline) {
@@ -79,7 +83,8 @@ extension SwiftFulcrum.Client {
         case .connecting:
             try await executeBeforeDeadline(deadline) {
                 try await self.waitForClientConnectionToBecomeReady(
-                    observedStopGeneration: observedStopGeneration
+                    observedStopGeneration: observedStopGeneration,
+                    waitForSubscriptions: waitForSubscriptions
                 )
             }
         case .reconnecting:
@@ -93,14 +98,16 @@ extension SwiftFulcrum.Client {
         case .disconnected:
             try await executeBeforeDeadline(deadline) {
                 try await self.reconnectClientIfRequestPreparationIsCurrent(
-                    observedStopGeneration: observedStopGeneration
+                    observedStopGeneration: observedStopGeneration,
+                    waitForSubscriptions: waitForSubscriptions
                 )
             }
         }
 
         try await executeBeforeDeadline(deadline) {
             try await self.awaitReconnectReadinessIfRequestPreparationIsCurrent(
-                observedStopGeneration: observedStopGeneration
+                observedStopGeneration: observedStopGeneration,
+                waitForSubscriptions: waitForSubscriptions
             )
         }
         try ensureRequestPreparationIsCurrent(
@@ -109,7 +116,8 @@ extension SwiftFulcrum.Client {
     }
 
     func waitForClientConnectionToBecomeReady(
-        observedStopGeneration: UInt64
+        observedStopGeneration: UInt64,
+        waitForSubscriptions: Bool
     ) async throws {
         for await state in makeConnectionStateStream() {
             try ensureRequestPreparationIsCurrent(
@@ -125,7 +133,7 @@ extension SwiftFulcrum.Client {
                 )
                 return
             case .disconnected:
-                try await client.reconnect()
+                try await client.reconnect(waitForSubscriptions: waitForSubscriptions)
                 try ensureRequestPreparationIsCurrent(
                     observedStopGeneration: observedStopGeneration
                 )
@@ -163,24 +171,26 @@ extension SwiftFulcrum.Client {
     }
 
     func reconnectClientIfRequestPreparationIsCurrent(
-        observedStopGeneration: UInt64
+        observedStopGeneration: UInt64,
+        waitForSubscriptions: Bool
     ) async throws {
         try ensureRequestPreparationIsCurrent(
             observedStopGeneration: observedStopGeneration
         )
-        try await client.reconnect()
+        try await client.reconnect(waitForSubscriptions: waitForSubscriptions)
         try ensureRequestPreparationIsCurrent(
             observedStopGeneration: observedStopGeneration
         )
     }
 
     func awaitReconnectReadinessIfRequestPreparationIsCurrent(
-        observedStopGeneration: UInt64
+        observedStopGeneration: UInt64,
+        waitForSubscriptions: Bool
     ) async throws {
         try ensureRequestPreparationIsCurrent(
             observedStopGeneration: observedStopGeneration
         )
-        try await client.awaitReconnectReadiness()
+        try await client.awaitReconnectReadiness(waitForSubscriptions: waitForSubscriptions)
         try ensureRequestPreparationIsCurrent(
             observedStopGeneration: observedStopGeneration
         )

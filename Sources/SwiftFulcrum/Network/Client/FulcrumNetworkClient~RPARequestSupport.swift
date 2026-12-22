@@ -6,7 +6,7 @@ extension FulcrumNetworkClient {
     func validateRequestSupport(
         for method: SwiftFulcrum.RPC.Method,
         in negotiatedSession: NegotiatedSession
-    ) throws {
+    ) async throws {
         guard case .blockchain(.rpa(let request)) = method else {
             return
         }
@@ -20,8 +20,15 @@ extension FulcrumNetworkClient {
             )
         }
 
+        try await negotiatedSession.featuresTask?.awaitCancellableValue(cancelUnderlyingTask: false)
+        let reconnectSuccessCount = await transport.reconnectSuccesses
+        guard state.negotiatedSession.generationIdentifier == negotiatedSession.generationIdentifier,
+              reconnectSuccessCount == negotiatedSession.reconnectSuccessCount else {
+            throw CancellationError()
+        }
+
         guard let capability =
-            negotiatedSession.serverFeatures?.reusablePaymentAddress else {
+            state.negotiatedSession.serverFeatures?.reusablePaymentAddress else {
             throw SwiftFulcrum.Client.Error.client(
                 .protocolMismatch("Server does not advertise RPA support.")
             )

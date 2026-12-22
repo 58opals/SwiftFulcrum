@@ -6,8 +6,9 @@ import SwiftFulcrumTestSupport
 @testable import SwiftFulcrum
 
 extension FulcrumClientLifecycleValidator {
-    @Test("reconnect restore error removes failed subscription and preserves others", .timeLimit(.minutes(1)))
-    func reconnectRestoreErrorRemovesFailedSubscriptionAndPreservesOthers() async throws {
+    @Test("rejected or silent restore removes only the affected subscription",
+          .timeLimit(.minutes(1)), arguments: [false, true])
+    func reconnectRestoreErrorRemovesFailedSubscriptionAndPreservesOthers(silent: Bool) async throws {
         let (fulcrum, transport) = try await makeStartedFulcrum()
         let headersMethod = SwiftFulcrum.RPC.Method.blockchain(.headers(.subscribe))
         let scripthashIdentifier = String(repeating: "b", count: 64)
@@ -47,29 +48,7 @@ extension FulcrumClientLifecycleValidator {
             try await fulcrum.reconnect()
         }
 
-        let versionRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
-        #expect(versionRequest["method"] as? String == "server.version")
-        let versionIdentifier = try extractRequestIdentifier(from: versionRequest)
-        let versionPayload = try TransportTestActor.encodeResponsePayload(
-            identifier: versionIdentifier,
-            result: ["SwiftFulcrum.Client 2.0", "1.5.3"]
-        )
-        await transport.enqueueIncoming(.data(versionPayload))
-
-        let featuresRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
-        #expect(featuresRequest["method"] as? String == "server.features")
-        let featuresIdentifier = try extractRequestIdentifier(from: featuresRequest)
-        let featuresPayload = try TransportTestActor.encodeResponsePayload(
-            identifier: featuresIdentifier,
-            result: [
-                "genesis_hash": String(repeating: "0", count: 64),
-                "hash_function": "sha256",
-                "server_version": "SwiftFulcrum.Client 2.0",
-                "protocol_max": "1.6.0",
-                "protocol_min": "1.4.0"
-            ]
-        )
-        await transport.enqueueIncoming(.data(featuresPayload))
+        try await transport.completeProtocolNegotiation()
 
         for _ in 0..<2 {
             let restoreRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
@@ -83,6 +62,8 @@ extension FulcrumClientLifecycleValidator {
                     result: ["height": 950_000, "hex": String(repeating: "1", count: 160)]
                 )
                 await transport.enqueueIncoming(.data(restorePayload))
+            case scripthashMethod.path where silent:
+                break
             case scripthashMethod.path:
                 let restorePayload = try TransportTestActor.encodeErrorPayload(
                     identifier: restoreIdentifier,
@@ -102,15 +83,16 @@ extension FulcrumClientLifecycleValidator {
         #expect(activeSubscriptions.first?.methodPath == headersMethod.path)
 
         let failedRestoreError = await waitForStreamTerminalError(scripthashUpdates, within: .seconds(2))
-        guard case .rpc(let serverError) = failedRestoreError as? SwiftFulcrum.Client.Error else {
+        if silent {
+            #expect(failedRestoreError as? SwiftFulcrum.Client.Error == .client(.timeout(.seconds(5))))
+        } else if case .rpc(let serverError) = failedRestoreError as? SwiftFulcrum.Client.Error {
+            #expect(serverError.code == -32001)
+            #expect(serverError.message == "JSON-RPC server error message redacted (16 UTF-8 bytes)")
+            #expect(serverError.messageByteCount == 16)
+        } else {
             Issue.record("Expected failed restore to terminate with RPC error, got \(String(describing: failedRestoreError))")
-            await headersSubscription.cancel()
-            await fulcrum.stop()
-            return
         }
-        #expect(serverError.code == -32001)
-        #expect(serverError.message == "JSON-RPC server error message redacted (16 UTF-8 bytes)")
-        #expect(serverError.messageByteCount == 16)
+        #expect(await fulcrum.makeInflightUnaryCallCount() == 0)
 
         let notificationPayload = try TransportTestActor.encodeSubscriptionNotification(
             method: headersMethod.path,

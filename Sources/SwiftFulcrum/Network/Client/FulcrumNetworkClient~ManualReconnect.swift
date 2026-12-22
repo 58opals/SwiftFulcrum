@@ -4,11 +4,12 @@ import Foundation
 import OpalDiagnostics
 
 extension FulcrumNetworkClient {
-    func reconnect(with url: URL? = nil) async throws {
+    func reconnect(with url: URL? = nil, waitForSubscriptions: Bool = true) async throws {
         let generation = makeOrReuseManualReconnectTask(with: url)
         try await waitForManualReconnectTask(
             generation.task,
-            generationIdentifier: generation.identifier
+            generationIdentifier: generation.identifier,
+            waitForSubscriptions: waitForSubscriptions
         )
     }
 
@@ -23,7 +24,9 @@ extension FulcrumNetworkClient {
 
         let precedingReconnectTask = reconnectTask
         let generationIdentifier = UUID()
+        manualReconnectRecoverySuccessCount = nil
         pendingManualReconnectRecoverySuccessCount = nil
+        protocolReadinessByRecovery[generationIdentifier] = ProtocolReadiness()
         let owner = self
         let reconnectTask = Task<Void, Swift.Error> {
             do {
@@ -35,9 +38,11 @@ extension FulcrumNetworkClient {
                     with: url,
                     generationIdentifier: generationIdentifier
                 )
+                await owner.finishProtocolReadiness(for: generationIdentifier)
             } catch {
                 await owner.completeManualReconnectTask(
-                    generationIdentifier: generationIdentifier
+                    generationIdentifier: generationIdentifier,
+                    error: error
                 )
                 throw error
             }
@@ -83,7 +88,8 @@ extension FulcrumNetworkClient {
         }
     }
 
-    func completeManualReconnectTask(generationIdentifier: UUID) {
+    func completeManualReconnectTask(generationIdentifier: UUID, error: Swift.Error? = nil) {
+        finishProtocolReadiness(for: generationIdentifier, error: error)
         guard reconnectTaskGenerationIdentifier == generationIdentifier else { return }
         manualReconnectRecoverySuccessCount = nil
         pendingManualReconnectRecoverySuccessCount = nil
@@ -113,11 +119,13 @@ extension FulcrumNetworkClient {
 
     private func waitForManualReconnectTask(
         _ reconnectTask: Task<Void, Swift.Error>,
-        generationIdentifier: UUID
+        generationIdentifier: UUID,
+        waitForSubscriptions: Bool
     ) async throws {
         reconnectTaskWaiterCountsByGeneration[generationIdentifier, default: 0] += 1
         do {
-            try await reconnectTask.awaitCancellableValue(cancelUnderlyingTask: false)
+            _ = try await awaitRecoveryProgress(reconnectTask, generationIdentifier: generationIdentifier,
+                waitForSubscriptions: waitForSubscriptions)
             removeManualReconnectWaiter(generationIdentifier: generationIdentifier)
         } catch {
             let remainingWaiterCount = removeManualReconnectWaiter(

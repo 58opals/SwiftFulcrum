@@ -6,6 +6,7 @@ import OpalDiagnostics
 extension FulcrumNetworkClient {
     func startRPCHeartbeat() {
         rpcHeartbeatTask?.cancel()
+        guard rpcHeartbeatInterval > .zero else { return }
         let owner = self
         rpcHeartbeatTask = Task {
 

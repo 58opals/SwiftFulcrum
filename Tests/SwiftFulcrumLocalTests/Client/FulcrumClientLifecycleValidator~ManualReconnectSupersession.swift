@@ -18,18 +18,7 @@ extension FulcrumClientLifecycleValidator {
         let firstVersionRequest = try await decodeRequestObject(
             await transport.dequeueOutgoing()
         )
-        let firstVersionIdentifier = try extractRequestIdentifier(
-            from: firstVersionRequest
-        )
-        let firstVersionPayload = try TransportTestActor.encodeResponsePayload(
-            identifier: firstVersionIdentifier,
-            result: ["Generation A", "1.5.3"]
-        )
-        await transport.enqueueIncoming(.data(firstVersionPayload))
-        let firstFeaturesRequest = try await decodeRequestObject(
-            await transport.dequeueOutgoing()
-        )
-        #expect(firstFeaturesRequest["method"] as? String == "server.features")
+        #expect(firstVersionRequest["method"] as? String == "server.version")
 
         try await transport.reconnect(with: nil)
         await transport.configureConnectionState(.connected)

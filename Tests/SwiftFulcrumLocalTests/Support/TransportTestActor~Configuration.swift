@@ -58,13 +58,17 @@ extension TransportTestActor {
         }
     }
 
-    func pauseEndpointRead(afterUnpausedReads: Int = 0) {
+    func pauseEndpointRead(afterUnpausedReads: Int = 0, continuously: Bool = false) {
         endpointReadsBeforePause = afterUnpausedReads
+        shouldKeepEndpointReadsPaused = continuously
     }
 
     func resumePendingEndpointReads(pausingNextRead: Bool = false) {
         if pausingNextRead {
             endpointReadsBeforePause = 0
+        } else if shouldKeepEndpointReadsPaused {
+            shouldKeepEndpointReadsPaused = false
+            endpointReadsBeforePause = nil
         }
         let continuations = pendingEndpointReadContinuations
         pendingEndpointReadContinuations.removeAll(keepingCapacity: false)

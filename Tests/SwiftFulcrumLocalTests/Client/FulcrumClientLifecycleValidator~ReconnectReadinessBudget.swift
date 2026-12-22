@@ -19,15 +19,7 @@ extension FulcrumClientLifecycleValidator {
         let versionRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
         #expect(versionRequest["method"] as? String == "server.version")
         let versionIdentifier = try extractRequestIdentifier(from: versionRequest)
-        let versionPayload = try TransportTestActor.encodeResponsePayload(
-            identifier: versionIdentifier,
-            result: ["SwiftFulcrum.Client 2.0", "1.5.3"]
-        )
-        await transport.enqueueIncoming(.data(versionPayload))
-
-        let featuresRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
-        #expect(featuresRequest["method"] as? String == "server.features")
-        let featuresIdentifier = try extractRequestIdentifier(from: featuresRequest)
+        await transport.configureConnectionState(.connected)
         let baselineOutgoingCount = await transport.sentMessages.count
 
         let requestTask = Task<SwiftFulcrum.Client.Error, Never> {
@@ -49,17 +41,12 @@ extension FulcrumClientLifecycleValidator {
         try? await Task.sleep(for: .milliseconds(120))
         await transport.configureOutgoingSendDelay(.milliseconds(100))
 
-        let featuresPayload = try TransportTestActor.encodeResponsePayload(
-            identifier: featuresIdentifier,
-            result: [
-                "genesis_hash": String(repeating: "0", count: 64),
-                "hash_function": "sha256",
-                "server_version": "SwiftFulcrum.Client 2.0",
-                "protocol_max": "1.6.0",
-                "protocol_min": "1.4.0"
-            ]
+        try await transport.enqueueIncoming(.data(TransportTestActor.encodeResponsePayload(
+            identifier: versionIdentifier, result: ["SwiftFulcrum.Client 2.0", "1.5.3"]
+        )))
+        let feature = try await TransportTestActor.decodeJSONObject(
+            from: transport.dequeueOutgoing(method: "server.features")
         )
-        await transport.enqueueIncoming(.data(featuresPayload))
 
         try await reconnectTask.value
 
@@ -67,7 +54,8 @@ extension FulcrumClientLifecycleValidator {
         #expect(error == .client(.timeout(timeout)))
 
         try? await Task.sleep(for: .milliseconds(250))
-        #expect(await transport.sentMessages.count == baselineOutgoingCount)
+        #expect(await transport.sentMessages.count == baselineOutgoingCount + 1)
+        #expect(feature["method"] as? String == "server.features")
 
         await fulcrum.stop()
     }

@@ -102,63 +102,54 @@ extension FulcrumClientLifecycleValidator {
         await fulcrum.stop()
     }
 
-    @Test("caller cancellation bypasses a shared pending cleanup", .timeLimit(.minutes(1)))
-    func bypassSharedPendingCleanupByCancellingReconnectCaller() async throws {
+    @Test("pending unsubscribe completion does not block a surviving restore", .timeLimit(.minutes(1)))
+    func restoreSurvivorWhileOldUnsubscribeIsPending() async throws {
         let (fulcrum, transport) = try await makeStartedFulcrum()
-        _ = try await makeActiveHeadersSubscription(
-            on: fulcrum,
-            transport: transport
-        )
+        let survivor = try await makeActiveHeadersSubscription(on: fulcrum, transport: transport)
+        let hash = String(repeating: "b", count: 64)
+        let subscribe = Task {
+            try await fulcrum.subscribe(SwiftFulcrum.API.blockchain.scriptHash.subscribe(scriptHash: hash),
+                options: .init(timeout: .seconds(5)))
+        }
+        let setup = try await decodeRequestObject(transport.dequeueOutgoing(method: "blockchain.scripthash.subscribe"))
+        try await transport.enqueueIncoming(.data(TransportTestActor.encodeResponsePayload(
+            identifier: extractRequestIdentifier(from: setup), result: NSNull()
+        )))
+        let cancelled = try await subscribe.value
+
+        let unsubscribeMethod = "blockchain.scripthash.unsubscribe"
+        await transport.pauseNextSendCompletion(method: unsubscribeMethod)
+        await cancelled.cancel()
+        _ = try await transport.dequeueOutgoing(method: unsubscribeMethod)
+        #expect(await fulcrum.makeActiveSubscriptionCount() == 1)
+
         let networkClient = await fulcrum.client
-        let subscriptionKey = FulcrumNetworkClient.SubscriptionKey(
-            methodPath: .headers,
-            identifier: nil
-        )
-        let pendingCleanup = Task<Bool, Never> {
-            try? await Task.sleep(for: .seconds(30))
-            return false
-        }
-        await networkClient.recordSubscriptionCleanupTask(
-            pendingCleanup,
-            for: subscriptionKey
-        )
-
-        let reconnectCompletion = ReconnectCompletionState()
-        let reconnectTask = Task {
-            do {
-                try await fulcrum.reconnect()
-                await reconnectCompletion.markCompleted()
-                return false
-            } catch is CancellationError {
-                await reconnectCompletion.markCompleted()
-                return true
-            } catch {
-                Issue.record("Expected reconnect cancellation, got \(error)")
-                await reconnectCompletion.markCompleted()
-                return false
+        let reconnect = Task { try await fulcrum.reconnect() }
+        do {
+            try await transport.completeProtocolNegotiation()
+            let restore = try await decodeRequestObject(transport.dequeueOutgoing(method: "blockchain.headers.subscribe"))
+            try await transport.enqueueIncoming(.data(TransportTestActor.encodeResponsePayload(
+                identifier: extractRequestIdentifier(from: restore),
+                result: ["height": 935_001, "hex": String(repeating: "a", count: 160)]
+            )))
+            let snapshot = try await waitForFirstStreamElement(survivor.updates, within: .seconds(2))
+            #expect(snapshot?.blocks.first?.height == 935_001)
+            let didFinishRecovery = await waitUntil(timeout: .seconds(2)) {
+                await networkClient.recoveryObservation.state == .ready
             }
+            #expect(didFinishRecovery)
+        } catch {
+            await transport.resumeSendCompletion()
+            reconnect.cancel()
+            _ = await reconnect.result
+            await fulcrum.stop()
+            throw error
         }
 
-        try await transport.completeProtocolNegotiation()
-        let completedBeforeCancellation = await waitUntil(timeout: .milliseconds(150)) {
-            await reconnectCompletion.isCompleted
-        }
-        #expect(completedBeforeCancellation == false)
-
-        reconnectTask.cancel()
-        let completedCancellation = await waitUntil(timeout: .seconds(2)) {
-            await reconnectCompletion.isCompleted
-        }
-        #expect(completedCancellation)
-        if completedCancellation {
-            #expect(await reconnectTask.value)
-        }
-
-        #expect(pendingCleanup.isCancelled == false)
-        #expect(await transport.connectionState == .disconnected)
-        #expect(await fulcrum.makeInflightUnaryCallCount() == 0)
-
+        await transport.resumeSendCompletion()
+        try await reconnect.value
+        #expect(await fulcrum.makeActiveSubscriptionCount() == 1)
+        #expect(try await countSentMethodOccurrences("blockchain.scripthash.subscribe", transport: transport) == 1)
         await fulcrum.stop()
-        _ = await pendingCleanup.value
     }
 }

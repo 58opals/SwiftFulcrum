@@ -71,7 +71,7 @@ extension FulcrumClientLifecycleValidator {
         await transport.enqueueIncoming(.data(versionPayload))
 
         let featuresRequest = try await decodeRequestObject(
-            await transport.dequeueOutgoing()
+            try await transport.dequeueOutgoing(method: "server.features")
         )
         let featuresIdentifier = try extractRequestIdentifier(from: featuresRequest)
         let featuresPayload = try TransportTestActor.encodeResponsePayload(

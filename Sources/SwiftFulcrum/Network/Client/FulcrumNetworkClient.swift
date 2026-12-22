@@ -32,6 +32,7 @@ actor FulcrumNetworkClient {
     let connectionRecoveryGenerationAuthority = ConnectionRecoveryGeneration()
     var connectionRecoveryGeneration: UInt64 { connectionRecoveryGenerationAuthority.value }
     var recoveredReconnectSuccessCount = 0
+    var protocolReadinessByRecovery: [UUID: ProtocolReadiness] = [:]
     var recoveryObservationState: SwiftFulcrum.Client.ConnectionRecoveryObservation.State = .unavailable
     var recoveryObservationSequence: UInt64 = 0
     var recoveryObservationContinuations: [UUID: AsyncStream<SwiftFulcrum.Client.ConnectionRecoveryObservation>.Continuation] = [:]

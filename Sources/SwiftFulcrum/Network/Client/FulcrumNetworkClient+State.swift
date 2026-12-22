@@ -18,8 +18,8 @@ extension FulcrumNetworkClient {
     typealias ServerFeatures = SwiftFulcrum.Response.Server.Features
 
     func resetNegotiatedSession() {
-        let negotiationTask = state.negotiatedSession.negotiationTask
+        state.negotiatedSession.negotiationTask?.cancel()
+        state.negotiatedSession.featuresTask?.cancel()
         state.negotiatedSession = .init()
-        negotiationTask?.cancel()
     }
 }

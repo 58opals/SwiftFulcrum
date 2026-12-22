@@ -7,84 +7,44 @@ import SwiftFulcrumTestSupport
 
 @Suite(.tags(.local))
 struct ProtocolNegotiationGenerationValidator {
-    @Test("stale negotiation cannot overwrite its replacement", .timeLimit(.minutes(1)))
-    func preventStaleNegotiationFromOverwritingReplacement() async throws {
+    @Test("late features cannot overwrite their replacement session", .timeLimit(.minutes(1)))
+    func preventStaleFeaturesFromOverwritingReplacement() async throws {
         let transport = TransportTestActor()
-        let client = FulcrumNetworkClient(
-            transport: transport,
-            protocolNegotiation: .init()
-        )
+        let client = FulcrumNetworkClient(transport: transport, protocolNegotiation: .init())
         await client.startReceivingTask()
 
-        let firstNegotiation = Task {
-            try await client.ensureNegotiatedProtocol()
-        }
-        let firstVersionRequest = try decodeRequest(
-            await transport.dequeueOutgoing(),
-            expectedMethod: "server.version"
-        )
-
-        await transport.configureOutgoingSendPaused(true)
-        try await respond(
-            to: firstVersionRequest,
-            result: ["Generation A", "1.5.3"],
-            using: transport
-        )
-        let didPauseFirstFeaturesRequest = await waitUntil {
-            await transport.makePendingOutgoingSendCount() == 1
-        }
-        #expect(didPauseFirstFeaturesRequest)
-
+        let first = Task { try await client.ensureNegotiatedProtocol() }
+        let firstVersion = try decodeRequest(await transport.dequeueOutgoing(), expectedMethod: "server.version")
+        try await respond(to: firstVersion, result: ["Generation A", "1.5.3"], using: transport)
+        let firstFeatures = try decodeRequest(await transport.dequeueOutgoing(), expectedMethod: "server.features")
+        let firstSession = try await first.value
         await client.resetNegotiatedSession()
 
-        let secondNegotiation = Task {
-            try await client.ensureNegotiatedProtocol()
-        }
-        let didPauseBothGenerations = await waitUntil {
-            await transport.makePendingOutgoingSendCount() == 2
-        }
-        #expect(didPauseBothGenerations)
+        let second = Task { try await client.ensureNegotiatedProtocol() }
+        let secondVersion = try decodeRequest(await transport.dequeueOutgoing(), expectedMethod: "server.version")
+        try await respond(to: secondVersion, result: ["Generation B", "1.5.3"], using: transport)
+        let secondFeatures = try decodeRequest(await transport.dequeueOutgoing(), expectedMethod: "server.features")
+        try await respond(to: firstFeatures, result: features(server: "Generation A"), using: transport)
+        try await respond(to: secondFeatures, result: features(server: "Generation B"), using: transport)
 
-        await transport.configureOutgoingSendPaused(false)
-
-        let secondVersionRequest = try decodeRequest(
-            await transport.dequeueOutgoing(),
-            expectedMethod: "server.version"
-        )
-        try await respond(
-            to: secondVersionRequest,
-            result: ["Generation B", "1.5.3"],
-            using: transport
-        )
-
-        let secondFeaturesRequest = try decodeRequest(
-            await transport.dequeueOutgoing(),
-            expectedMethod: "server.features"
-        )
-        try await respond(
-            to: secondFeaturesRequest,
-            result: [
-                "genesis_hash": String(repeating: "0", count: 64),
-                "hash_function": "sha256",
-                "server_version": "Generation B",
-                "protocol_max": "1.6.0",
-                "protocol_min": "1.4.0"
-            ],
-            using: transport
-        )
-
-        let negotiatedSession = try await secondNegotiation.value
-        #expect(negotiatedSession.serverSoftwareVersion == "Generation B")
-
-        await #expect(throws: CancellationError.self) {
-            try await firstNegotiation.value
-        }
-
+        await firstSession.featuresTask?.value
+        let secondSession = try await second.value
+        await secondSession.featuresTask?.value
         let finalSession = await client.state.negotiatedSession
         #expect(finalSession.serverSoftwareVersion == "Generation B")
+        #expect(finalSession.serverFeatures?.serverVersion == "Generation B")
         #expect(finalSession.negotiationWaiterCount == 0)
-
         await client.cancelBackgroundTasks()
+    }
+
+    private func features(server: String) -> [String: Any] {
+        [
+            "genesis_hash": String(repeating: "0", count: 64),
+            "hash_function": "sha256",
+            "server_version": server,
+            "protocol_max": "1.6.0",
+            "protocol_min": "1.4.0"
+        ]
     }
 
     private func decodeRequest(
@@ -107,22 +67,5 @@ struct ProtocolNegotiationGenerationValidator {
             result: result
         )
         await transport.enqueueIncoming(.data(payload))
-    }
-
-    private func waitUntil(
-        timeout: Duration = .seconds(2),
-        _ condition: @Sendable @escaping () async -> Bool
-    ) async -> Bool {
-        let clock = ContinuousClock()
-        let deadline = clock.now + timeout
-
-        while clock.now < deadline {
-            if await condition() {
-                return true
-            }
-            try? await Task.sleep(for: .milliseconds(25))
-        }
-
-        return await condition()
     }
 }

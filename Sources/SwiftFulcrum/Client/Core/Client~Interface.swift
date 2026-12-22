@@ -18,10 +18,21 @@ extension SwiftFulcrum.Client {
         let cancellationToken = options.cancellation?.token
         try await throwIfCancelled(cancellationToken)
         let deadline = try makeDeadline(for: options.timeout)
+        let waitForSubscriptions: Bool
+        switch method {
+        case .blockchain(.transaction(.broadcast)),
+             .blockchain(.scripthash(.unsubscribe)), .blockchain(.address(.unsubscribe)),
+             .blockchain(.headers(.unsubscribe)), .blockchain(.transaction(.unsubscribe)),
+             .blockchain(.transaction(.dsProof(.unsubscribe))):
+            waitForSubscriptions = true
+        default:
+            waitForSubscriptions = false
+        }
         try await prepareClientForRequests(
             until: deadline,
             observedStopGeneration: observedStopGeneration,
-            cancellationToken: cancellationToken
+            cancellationToken: cancellationToken,
+            waitForSubscriptions: waitForSubscriptions
         )
         try await throwIfCancelled(cancellationToken)
         try ensureRequestPreparationIsCurrent(
