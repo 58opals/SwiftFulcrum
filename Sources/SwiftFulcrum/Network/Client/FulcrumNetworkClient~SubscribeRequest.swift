@@ -40,8 +40,8 @@ extension FulcrumNetworkClient {
             throw SwiftFulcrum.Client.Error.client(.protocolMismatch("subscribe() requires supported subscription methods."))
         }
 
-        let id = UUID()
-        let request = method.createRequest(with: id)
+        let request = method.createRequest(with: UUID())
+        let id = request.id
         let streamBufferingPolicy: AsyncThrowingStream<SubscriptionResponse, Swift.Error>.Continuation.BufferingPolicy =
             try options.subscriptionBufferPolicy.makeBufferingPolicy()
         let subscriptionKey = SubscriptionKey(

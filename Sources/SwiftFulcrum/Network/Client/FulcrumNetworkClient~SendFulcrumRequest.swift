@@ -8,13 +8,13 @@ extension FulcrumNetworkClient {
               sendAuthorization: SwiftFulcrum.Client.Call.SendAuthorization? = nil) async throws {
         try Task.checkCancellation()
 
-        switch request.requestedMethod {
+        switch request.method {
         case .server(.version):
             break
         default:
             let negotiatedSession = try await ensureNegotiatedProtocol()
             try Task.checkCancellation()
-            try await validateRequestSupport(for: request.requestedMethod, in: negotiatedSession)
+            try await validateRequestSupport(for: request.method, in: negotiatedSession)
             guard negotiatedSession.generationIdentifier == state.negotiatedSession.generationIdentifier,
                   negotiatedSession.recoveryGeneration == connectionRecoveryGeneration,
                   reconnectTask == nil || manualReconnectRecoverySuccessCount == negotiatedSession.reconnectSuccessCount else {
@@ -26,12 +26,12 @@ extension FulcrumNetworkClient {
         try Task.checkCancellation()
         try await self.send(data: data, sendAuthorization: sendAuthorization)
         OpalDiagnostics.logger(category: .fulcrum).record(
-            event: request.requestedMethod.isSubscription
+            event: request.method.isSubscription
                 ? .swiftFulcrumClientSubscribeSent
                 : .swiftFulcrumClientCallSent,
             level: .debug,
             traceID: OpalDiagnostics.TraceID(swiftFulcrumRequestID: request.id),
-            fields: makeRequestDiagnosticFields(methodPath: request.method, [
+            fields: makeRequestDiagnosticFields(methodPath: request.method.path, [
                 .swiftFulcrumField("byte_count", data.count)
             ])
         )

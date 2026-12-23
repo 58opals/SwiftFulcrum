@@ -4,12 +4,12 @@ import Foundation
 
 extension FulcrumNetworkClient {
     func executeUnaryRequest(
-        id: UUID,
         request: FulcrumRequest,
         timeoutState: FulcrumNetworkClient.Call.TimeoutState? = nil,
         sendAuthorization: SwiftFulcrum.Client.Call.SendAuthorization? = nil
     ) async throws -> Data {
-        try await withTaskCancellationHandler {
+        let id = request.id
+        return try await withTaskCancellationHandler {
             let responseStream = try await registerUnaryResponse(for: id)
 
             do {

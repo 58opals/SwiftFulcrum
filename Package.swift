@@ -17,7 +17,7 @@ let package = Package(
             targets: ["SwiftFulcrum"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/58opals/OpalDiagnostics.git", revision: "03ada9a30171fa9425a3cc4dc42b9c7bc051f50f")
+        .package(url: "https://github.com/58opals/OpalDiagnostics.git", revision: "d3d541d52323a0cbd0b5a5442eda63feabdb9e9a")
     ],
     targets: [
         .target(

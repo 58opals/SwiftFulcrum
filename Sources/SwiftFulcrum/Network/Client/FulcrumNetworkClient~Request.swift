@@ -14,8 +14,8 @@ extension FulcrumNetworkClient {
             )
         }
 
-        let id = UUID()
-        let request = method.createRequest(with: id)
+        let request = method.createRequest(with: UUID())
+        let id = request.id
         let timeoutState = FulcrumNetworkClient.Call.TimeoutState()
         OpalDiagnostics.logger(category: .fulcrum).record(
             event: .swiftFulcrumClientCallBegin,
@@ -25,7 +25,7 @@ extension FulcrumNetworkClient {
         )
 
         let callTask = Task<Data, Swift.Error> {
-            try await executeUnaryRequest(id: id, request: request, timeoutState: timeoutState,
+            try await executeUnaryRequest(request: request, timeoutState: timeoutState,
                 sendAuthorization: options.sendAuthorization)
         }
         let executionContext = FulcrumNetworkClient.Call.ExecutionContext(
