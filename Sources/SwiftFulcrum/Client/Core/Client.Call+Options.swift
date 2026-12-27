@@ -22,10 +22,3 @@ extension SwiftFulcrum.Client.Call {
         }
     }
 }
-
-extension SwiftFulcrum.Client.Call.Options {
-    var clientOptions: FulcrumNetworkClient.Call.Options {
-        .init(timeout: timeout, token: cancellation?.token,
-            subscriptionBufferPolicy: subscriptionBufferPolicy, sendAuthorization: sendAuthorization)
-    }
-}

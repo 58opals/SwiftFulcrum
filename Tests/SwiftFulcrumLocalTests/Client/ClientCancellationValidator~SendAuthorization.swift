@@ -41,16 +41,9 @@ extension ClientCancellationValidator {
             clock.isAuthorized(before: 200)
         }
         let completion = BroadcastCompletion()
-        let reconnectTask = wait == .reconnect ? Task { try await client.reconnect() } : nil
-        let reconnectVersion: [String: Any]?
         if wait == .reconnect {
-            // Establish the reconnect wait before starting the guarded caller.
-            reconnectVersion = try TransportTestActor.decodeJSONObject(from: await transport.dequeueOutgoing())
-            // This synthetic transport leaves reconnect in .reconnecting until the test
-            // supplies the successful handshake transition, as the lifecycle fixtures do.
-            await transport.configureConnectionState(.connected)
-        } else {
-            reconnectVersion = nil
+            // Let the guarded request start recovery so it must be waiting on this handshake.
+            await transport.configureConnectionState(.disconnected)
         }
         if wait == .transport { await transport.configureOutgoingSendPaused(true) }
 
@@ -77,22 +70,16 @@ extension ClientCancellationValidator {
                 clock.set(time.value)
                 await transport.configureOutgoingSendPaused(false)
             } else {
-                // Both the idle start and reconnect remain suspended on their features response.
-                let version: [String: Any]
-                if let reconnectVersion { version = reconnectVersion }
-                else { version = try TransportTestActor.decodeJSONObject(from: await transport.dequeueOutgoing()) }
-                #expect(version["method"] as? String == "server.version")
-                await transport.enqueueIncoming(.data(try TransportTestActor.encodeResponsePayload(
-                    identifier: extractRequestIdentifier(from: version), result: ["test", "1.5.3"])))
-                let features = try TransportTestActor.decodeJSONObject(from: await transport.dequeueOutgoing())
-                #expect(features["method"] as? String == "server.features")
+                let versionReply = try await transport.prepareVersionReply()
+                if wait == .reconnect {
+                    #expect(await transport.makeReconnectAttempts() == 1)
+                    await transport.configureConnectionState(.connected)
+                }
+                // Only the version reply gates the request. Feature discovery runs independently.
                 #expect(clock.checkCount == 0)
                 clock.set(time.value)
-                await transport.enqueueIncoming(.data(try TransportTestActor.encodeResponsePayload(
-                    identifier: extractRequestIdentifier(from: features), result: [
-                        "genesis_hash": String(repeating: "0", count: 64), "hash_function": "sha256",
-                        "server_version": "test", "protocol_max": "1.6.0", "protocol_min": "1.4.0"])))
-                try await reconnectTask?.value
+                await transport.enqueueIncoming(versionReply)
+                try await transport.completeFeatureDiscovery()
             }
 
             // Answer an unexpected submission too, so a broken guard fails without hanging.
@@ -117,15 +104,14 @@ extension ClientCancellationValidator {
                 #expect(submitted.isEmpty)
                 #expect(result == .failure(.client(.sendNotAuthorized)))
             }
+            await client.client.state.negotiatedSession.featuresTask?.value
             #expect(await client.makeInflightUnaryCallCount() == 0)
             await client.stop()
         } catch {
             call.cancel()
-            reconnectTask?.cancel()
             await transport.configureOutgoingSendPaused(false)
             await client.stop()
             await call.value
-            _ = try? await reconnectTask?.value
             throw error
         }
     }
@@ -141,8 +127,9 @@ extension ClientCancellationValidator {
                     clock.isAuthorized(before: 200)
                 }))
         }
-        let request = try TransportTestActor.decodeJSONObject(from: await transport.dequeueOutgoing())
-        #expect(request["method"] as? String == "blockchain.transaction.broadcast")
+        let request = try await TransportTestActor.decodeJSONObject(
+            from: transport.dequeueOutgoing(method: "blockchain.transaction.broadcast")
+        )
         let completionPaused = await waitUntil(timeout: .seconds(2)) {
             await transport.pausedSendCompletionContinuations.count == 1
         }

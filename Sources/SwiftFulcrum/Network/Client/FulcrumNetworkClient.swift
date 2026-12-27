@@ -6,7 +6,6 @@ import OpalDiagnostics
 actor FulcrumNetworkClient {
     let id: UUID
     let transport: TransportAdapter
-    var jsonRPC: JSONRPCCodec
     let router: Router
     let protocolNegotiation: SwiftFulcrum.Client.Configuration.ProtocolNegotiation
 
@@ -51,7 +50,6 @@ actor FulcrumNetworkClient {
          protocolNegotiation: SwiftFulcrum.Client.Configuration.ProtocolNegotiation) {
         self.id = .init()
         self.transport = transport
-        self.jsonRPC = .init()
         self.router = .init()
         self.subscriptionRegistry = .init()
         self.protocolNegotiation = protocolNegotiation

@@ -91,11 +91,6 @@ extension FulcrumNetworkClient {
             return true
         }
 
-        func isCurrentRoutableRequest(_ requestIdentifier: UUID, for key: SubscriptionKey) -> Bool {
-            guard let phase = records[key]?.phase else { return false }
-            return phase.isRoutable && phase.requestIdentifier == requestIdentifier
-        }
-
         func acceptsCleanupRequest(
             _ requestIdentifier: UUID,
             for key: SubscriptionKey,

@@ -1,10 +1,5 @@
 // JSONRPCCodec.swift
 
-import Foundation
-
-struct JSONRPCCodec {
+enum JSONRPCCodec {
     typealias MethodPath = String
-    typealias SubscriptionIdentifier = String
-
-    let decoder = JSONRPCCodec.Coder.decoder
 }

@@ -4,22 +4,6 @@ import Foundation
 import OpalDiagnostics
 
 extension FulcrumNetworkClient {
-    func recordActiveSubscriptionRequestIdentifier(
-        _ requestIdentifier: UUID,
-        for subscriptionKey: SubscriptionKey
-    ) {
-        subscriptionRegistry.recordActive(requestIdentifier, for: subscriptionKey)
-    }
-
-    func isCurrentActiveSubscriptionRequestIdentifier(
-        _ requestIdentifier: UUID,
-        for subscriptionKey: SubscriptionKey
-    ) -> Bool {
-        subscriptionRegistry.isCurrentRoutableRequest(requestIdentifier, for: subscriptionKey)
-    }
-}
-
-extension FulcrumNetworkClient {
     func recordPendingSubscriptionRequestIdentifier(
         _ requestIdentifier: UUID,
         method: SwiftFulcrum.RPC.Method,

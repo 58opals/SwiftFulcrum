@@ -79,7 +79,9 @@ Task {
 }
 ```
 
-`request(...)` starts the client automatically when idle. `SwiftFulcrum.Client()` uses the bundled mainnet server catalog by default; pass `connectingTo:` or `configuration:` when you need a fixed endpoint or different network settings. Bundled catalogs are available for `mainnet`, `testnet`, and `chipnet`.
+`request(...)` starts the client automatically when idle. `SwiftFulcrum.Client()` uses the bundled mainnet server catalog by default. Bundled catalogs are also available for `testnet` and `chipnet`.
+
+`connectingTo:` selects the initial endpoint. Failover and reconnect can choose another peer and restore subscriptions there. To restrict retries to one URL, use `try await SwiftFulcrum.Client(connectingTo: endpoint, configuration: .init(serverCatalogLoader: .makeConstant([endpoint])))` without extra bootstrap servers.
 
 The [peer catalog contract](docs/peer-catalogs.md) records exact source hashes and ordered inventories, unknown historical upstream/operator provenance, and the separate review and live-qualification process. Catalog inclusion and offline integrity checks do not establish live qualification.
 
@@ -160,6 +162,8 @@ swift test --force-resolved-versions --filter '^SwiftFulcrumLocalTests[./]'
 ```
 
 To run live-network tests separately, use `SWIFTFULCRUM_RUN_NETWORK=1 swift test --force-resolved-versions --filter '^SwiftFulcrumNetworkTests[./]'`. Existing slow-network gates remain independently opt-in. Offline assurance does not establish live-server acceptance.
+
+The full network suite includes an intentionally invalid transaction broadcast request. `SWIFTFULCRUM_TEST_SERVER_URL` selects an initial URL and allows catalog failover. For [read-only peer qualification](docs/peer-catalogs.md), restrict both the selected requests and the candidate URLs before connecting.
 
 ## License
 

@@ -12,6 +12,7 @@ extension FulcrumClientLifecycleValidator {
         let endpoint = try await hangingServer.start()
         let webSocket = WebSocketConnection(
             url: endpoint,
+            configuration: .init(serverCatalogLoader: .makeConstant([endpoint])),
             reconnectConfiguration: .init(
                 maximumReconnectionAttempts: 0,
                 reconnectionDelay: 0,
@@ -20,6 +21,21 @@ extension FulcrumClientLifecycleValidator {
             ),
             connectionTimeout: 0.05
         )
+        let session = await webSocket.session
+        defer { session.invalidateAndCancel() }
+
+        // A timeout must never send this offline test to a bundled peer.
+        do {
+            let candidates = try await webSocket.reconnector.buildCandidateRotation(
+                preferredURL: nil,
+                currentURL: endpoint
+            )
+            try #require(candidates == [endpoint])
+        } catch {
+            await hangingServer.stop()
+            throw error
+        }
+
         let client = FulcrumNetworkClient(
             transport: WebSocketTransport(webSocket: webSocket),
             protocolNegotiation: .init()
@@ -67,8 +83,6 @@ extension FulcrumClientLifecycleValidator {
         #expect(await webSocket.task == nil)
         #expect(await webSocket.connectTask == nil)
 
-        let session = await webSocket.session
-        session.invalidateAndCancel()
         await hangingServer.stop()
     }
 

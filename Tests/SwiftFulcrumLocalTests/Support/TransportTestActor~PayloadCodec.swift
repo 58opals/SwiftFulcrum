@@ -5,13 +5,22 @@ import Testing
 
 extension TransportTestActor {
     func completeProtocolNegotiation() async throws {
+        enqueueIncoming(try await prepareVersionReply())
+        try await completeFeatureDiscovery()
+    }
+
+    // Tests can change the clock or pause outgoing traffic before releasing the version gate.
+    func prepareVersionReply() async throws -> URLSessionWebSocketTask.Message {
         let version = try Self.decodeJSONObject(from: await dequeueOutgoing(method: "server.version"))
         let versionID = try #require(version["id"] as? String)
-        enqueueIncoming(.data(try Self.encodeResponsePayload(
+        return .data(try Self.encodeResponsePayload(
             identifier: versionID,
             result: ["SwiftFulcrum.Client 2.0", "1.5.3"]
-        )))
+        ))
+    }
 
+    func completeFeatureDiscovery() async throws {
+        // After server.version, application requests can arrive before server.features.
         let features = try Self.decodeJSONObject(from: await dequeueOutgoing(method: "server.features"))
         let featuresID = try #require(features["id"] as? String)
         enqueueIncoming(.data(try Self.encodeResponsePayload(

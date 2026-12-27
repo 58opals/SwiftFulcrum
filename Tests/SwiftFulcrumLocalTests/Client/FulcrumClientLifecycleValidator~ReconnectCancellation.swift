@@ -15,7 +15,9 @@ extension FulcrumClientLifecycleValidator {
             try await fulcrum.subscribe(method: subscribeMethod, options: .init(timeout: .seconds(30)))
         }
 
-        let subscribeRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
+        let subscribeRequest = try await decodeRequestObject(
+            transport.dequeueOutgoing(method: subscribeMethod.path)
+        )
         let subscribeIdentifier = try extractRequestIdentifier(from: subscribeRequest)
         let subscribePayload = try TransportTestActor.encodeResponsePayload(
             identifier: subscribeIdentifier,
@@ -36,32 +38,12 @@ extension FulcrumClientLifecycleValidator {
             }
         }
 
-        let versionRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
-        #expect(versionRequest["method"] as? String == "server.version")
-        let versionIdentifier = try extractRequestIdentifier(from: versionRequest)
-        let versionPayload = try TransportTestActor.encodeResponsePayload(
-            identifier: versionIdentifier,
-            result: ["SwiftFulcrum.Client 2.0", "1.5.3"]
-        )
-        await transport.enqueueIncoming(.data(versionPayload))
+        let versionReply = try await transport.prepareVersionReply()
+        #expect(await transport.outgoingQueue.isEmpty, "Restore must wait for the version reply")
+        await transport.enqueueIncoming(versionReply)
+        try await transport.completeFeatureDiscovery()
 
-        let featuresRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
-        #expect(featuresRequest["method"] as? String == "server.features")
-        let featuresIdentifier = try extractRequestIdentifier(from: featuresRequest)
-        let featuresPayload = try TransportTestActor.encodeResponsePayload(
-            identifier: featuresIdentifier,
-            result: [
-                "genesis_hash": String(repeating: "0", count: 64),
-                "hash_function": "sha256",
-                "server_version": "SwiftFulcrum.Client 2.0",
-                "protocol_max": "1.6.0",
-                "protocol_min": "1.4.0"
-            ]
-        )
-        await transport.enqueueIncoming(.data(featuresPayload))
-
-        let restoreRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
-        #expect(restoreRequest["method"] as? String == subscribeMethod.path)
+        _ = try await transport.dequeueOutgoing(method: subscribeMethod.path)
 
         let didFinishBeforeCancel = await waitUntil(timeout: .milliseconds(150)) {
             await reconnectCompletion.isCompleted
@@ -99,7 +81,9 @@ extension FulcrumClientLifecycleValidator {
             try await fulcrum.subscribe(method: subscribeMethod, options: .init(timeout: .seconds(30)))
         }
 
-        let subscribeRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
+        let subscribeRequest = try await decodeRequestObject(
+            transport.dequeueOutgoing(method: subscribeMethod.path)
+        )
         let subscribeIdentifier = try extractRequestIdentifier(from: subscribeRequest)
         let subscribePayload = try TransportTestActor.encodeResponsePayload(
             identifier: subscribeIdentifier,
@@ -120,35 +104,15 @@ extension FulcrumClientLifecycleValidator {
             }
         }
 
-        let versionRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
-        #expect(versionRequest["method"] as? String == "server.version")
-        let versionIdentifier = try extractRequestIdentifier(from: versionRequest)
-        let versionPayload = try TransportTestActor.encodeResponsePayload(
-            identifier: versionIdentifier,
-            result: ["SwiftFulcrum.Client 2.0", "1.5.3"]
-        )
-        await transport.enqueueIncoming(.data(versionPayload))
-
-        let featuresRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
-        #expect(featuresRequest["method"] as? String == "server.features")
+        let versionReply = try await transport.prepareVersionReply()
+        #expect(await transport.outgoingQueue.isEmpty, "Restore must wait for the version reply")
         let baselineOutgoingCount = await transport.sentMessages.count
         await transport.configureOutgoingSendPaused(true)
+        await transport.enqueueIncoming(versionReply)
 
-        let featuresIdentifier = try extractRequestIdentifier(from: featuresRequest)
-        let featuresPayload = try TransportTestActor.encodeResponsePayload(
-            identifier: featuresIdentifier,
-            result: [
-                "genesis_hash": String(repeating: "0", count: 64),
-                "hash_function": "sha256",
-                "server_version": "SwiftFulcrum.Client 2.0",
-                "protocol_max": "1.6.0",
-                "protocol_min": "1.4.0"
-            ]
-        )
-        await transport.enqueueIncoming(.data(featuresPayload))
-
+        // The restore and optional feature request can reach the paused transport in either order.
         let didPauseRestoreSend = await waitUntil(timeout: .seconds(2)) {
-            await transport.makePendingOutgoingSendCount() == 1
+            await transport.makePendingOutgoingSendCount() == 2
         }
         #expect(didPauseRestoreSend)
 
@@ -167,6 +131,7 @@ extension FulcrumClientLifecycleValidator {
         #expect(await NetworkTestClient.detectStreamTermination(updates, within: .seconds(5)))
 
         await transport.configureOutgoingSendPaused(false)
+        try await transport.completeFeatureDiscovery()
 
         let didReconnectFinish = await waitUntil(timeout: .seconds(2)) {
             await reconnectCompletion.isCompleted
@@ -180,7 +145,7 @@ extension FulcrumClientLifecycleValidator {
         }
 
         try? await Task.sleep(for: .milliseconds(150))
-        #expect(await transport.sentMessages.count == baselineOutgoingCount)
+        #expect(await transport.sentMessages.count == baselineOutgoingCount + 1)
 
         await fulcrum.stop()
     }
@@ -199,7 +164,9 @@ extension FulcrumClientLifecycleValidator {
             )
         }
 
-        let subscribeRequest = try await decodeRequestObject(await transport.dequeueOutgoing())
+        let subscribeRequest = try await decodeRequestObject(
+            transport.dequeueOutgoing(method: subscribeMethod.path)
+        )
         let subscribeIdentifier = try extractRequestIdentifier(from: subscribeRequest)
         let subscribeRequestIdentifier = try #require(UUID(uuidString: subscribeIdentifier))
         let subscribePayload = try TransportTestActor.encodeResponsePayload(

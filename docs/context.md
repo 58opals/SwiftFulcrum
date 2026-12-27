@@ -45,7 +45,7 @@ It does not own:
 Use `SwiftFulcrum.Client` as the primary entry point.
 
 - Construct `SwiftFulcrum.Client()` to use the bundled mainnet catalog by default
-- Pass `connectingTo:` when a consumer needs a fixed Fulcrum endpoint
+- Pass `connectingTo:` for the initial endpoint. Follow the [single-endpoint configuration](../README.md#quick-start) to confine retries to that peer.
 - Pass `configuration:` when a consumer needs testnet or chipnet selection, reconnect tuning, bootstrap servers, protocol negotiation settings, or a custom server catalog loader
 - Custom TLS or server-trust policy is not currently exposed; SwiftFulcrum uses platform-default URLSession TLS behavior
 

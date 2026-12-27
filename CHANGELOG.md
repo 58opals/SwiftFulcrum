@@ -8,7 +8,7 @@ This changelog starts with the currently curated public release history. Earlier
 
 ### Changed
 
-- Raised the minimum supported versions of macOS, iOS, watchOS, tvOS, and visionOS to 27.2.
+- Raised the minimum supported versions of macOS, iOS, watchOS, tvOS, and visionOS to 27.3.
 
 ## [v0.8.0] - 2026-07-28
 
@@ -60,7 +60,7 @@ This changelog starts with the currently curated public release history. Earlier
 
 - Last release before the curated changelog history. Earlier public tags are available in Git history.
 
-[Unreleased]: https://github.com/58opals/SwiftFulcrum/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/58opals/SwiftFulcrum/compare/v0.8.0...develop
 [v0.8.0]: https://github.com/58opals/SwiftFulcrum/compare/v0.7.0...v0.8.0
 [v0.7.0]: https://github.com/58opals/SwiftFulcrum/compare/v0.6.0...v0.7.0
 [v0.6.0]: https://github.com/58opals/SwiftFulcrum/compare/v0.5.5...v0.6.0
